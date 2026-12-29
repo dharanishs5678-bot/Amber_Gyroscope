@@ -367,18 +367,21 @@
     }
     ctx.restore();
 
-    // Elevated cavern platform sections & interconnected gyroscope station conduits
+    // Five interconnected cavern platform sections & multiple gyroscope stations
     const stationLedges = [
-      { x: 0.14, y: 0.36, w: 95, elev: "HIGH" },
-      { x: 0.86, y: 0.54, w: 105, elev: "MID" },
-      { x: 0.16, y: 0.74, w: 110, elev: "LOW" },
+      { x: 0.14, y: 0.34, w: 95, elev: "HIGH-L" },
+      { x: 0.86, y: 0.34, w: 95, elev: "HIGH-R" },
+      { x: 0.12, y: 0.58, w: 105, elev: "MID-L" },
+      { x: 0.88, y: 0.58, w: 105, elev: "MID-R" },
+      { x: 0.5, y: 0.86, w: 130, elev: "CORE-BASE" },
     ];
-    for (const ledge of stationLedges) {
+    for (let i = 0; i < stationLedges.length; i++) {
+      const ledge = stationLedges[i];
       const lx = ledge.x * width;
       const ly = ledge.y * height;
 
       // Energy conduit connecting ledge to central gyroscope station
-      ctx.strokeStyle = `rgba(251, 191, 36, ${0.2 + gameState.gyroscope.pulseEnergy * 0.35})`;
+      ctx.strokeStyle = `rgba(251, 191, 36, ${0.22 + gameState.gyroscope.pulseEnergy * 0.35})`;
       ctx.lineWidth = 2;
       ctx.setLineDash([6, 6]);
       ctx.beginPath();
@@ -389,18 +392,41 @@
 
       // Elevated cavern platform ledge
       ctx.fillStyle = "#1c0e06";
-      ctx.strokeStyle = "rgba(217, 119, 6, 0.55)";
+      ctx.strokeStyle = "rgba(217, 119, 6, 0.6)";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.roundRect(lx - ledge.w * 0.5, ly, ledge.w, 12, 4);
       ctx.fill();
       ctx.stroke();
 
-      // Glowing amber beacon on ledge
-      ctx.fillStyle = `rgba(251, 191, 36, ${0.5 + Math.sin(gameState.time * 2.5) * 0.3})`;
+      // Secondary mini gyroscope station on each ledge
+      ctx.save();
+      ctx.translate(lx, ly - 10);
+      ctx.rotate(gameState.time * (i % 2 === 0 ? 1.4 : -1.4));
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.65)";
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(lx, ly - 5, 4, 0, Math.PI * 2);
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#fef3c7";
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    }
+
+    // Final Arena Objective banner (Level 5+)
+    if (gameState.level >= 5 && gameState.started) {
+      ctx.save();
+      ctx.fillStyle = "rgba(254, 243, 199, 0.85)";
+      ctx.font = "bold 12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        "FINAL OBJECTIVE: SYNCHRONIZE ALL 5 CAVERN STATIONS & SURVIVE THE CORE",
+        cx,
+        height * 0.11
+      );
+      ctx.restore();
     }
 
     // Fossilized amber inclusions (crystallized pods)
