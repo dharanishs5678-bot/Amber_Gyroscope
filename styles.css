@@ -218,6 +218,10 @@ kbd {
   transition: width 0.12s ease;
 }
 
+.progress-fill {
+  background: linear-gradient(90deg, #059669, #34d399);
+}
+
 .hud-bottom {
   display: flex;
   justify-content: space-between;

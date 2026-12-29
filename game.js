@@ -12,6 +12,12 @@
   const tiltValueEl = document.getElementById("tilt-value");
   const stabilityFillEl = document.getElementById("stability-fill");
   const stabilityValueEl = document.getElementById("stability-value");
+  const levelLabelEl = document.getElementById("level-label");
+  const levelProgressFillEl = document.getElementById("level-progress-fill");
+  const levelProgressValueEl = document.getElementById("level-progress-value");
+  const gravityValueEl = document.getElementById("gravity-value");
+  const levelCompleteOverlay = document.getElementById("level-complete-overlay");
+  const nextLevelBtn = document.getElementById("next-level-btn");
 
   const btnLeft = document.getElementById("btn-left");
   const btnRight = document.getElementById("btn-right");
@@ -25,6 +31,9 @@
 
   const gameState = {
     started: false,
+    level: 1,
+    levelComplete: false,
+    levelProgress: 0,
     time: 0,
     resonance: 78,
     gyroscope: {
@@ -46,6 +55,13 @@
       joltTimer: 3.5,
       joltFlash: 0,
       lastJoltDir: 1,
+    },
+    gravity: {
+      directionIndex: 0, // 0: DOWN, 1: LEFT, 2: UP, 3: RIGHT (90° CW steps)
+      angle: 0,
+      actionCount: 0,
+      shiftEvery: 5,
+      labels: ["DOWN ↓", "LEFT ←", "UP ↑", "RIGHT →"],
     },
     keys: {
       left: false,
@@ -107,15 +123,54 @@
     triggerPulse();
   });
 
+  // Unlock Level 2
+  nextLevelBtn.addEventListener("click", () => {
+    gameState.level = 2;
+    gameState.levelComplete = false;
+    gameState.levelProgress = 0;
+    gameState.platform.joltTimer = 2.0;
+    levelLabelEl.textContent = "LEVEL 2 PROGRESS";
+    levelCompleteOverlay.classList.remove("active");
+    triggerPulse();
+  });
+
+  function registerPlayerAction() {
+    if (!gameState.started || gameState.levelComplete) return;
+    const g = gameState.gravity;
+    g.actionCount += 1;
+    if (g.actionCount % g.shiftEvery === 0) {
+      g.directionIndex = (g.directionIndex + 1) % 4;
+      g.angle = g.directionIndex * (Math.PI / 2);
+      // Small torque impulse on gravity shift
+      gameState.platform.angularVelocity += 0.018;
+    }
+  }
+
   function triggerPulse() {
     gameState.gyroscope.pulseEnergy = 1;
     gameState.resonance = Math.min(100, gameState.resonance + 8);
     gameState.platform.angularVelocity *= 0.45;
     gameState.platform.tiltAngle *= 0.72;
+    registerPlayerAction();
   }
 
   // Keyboard Controls
   window.addEventListener("keydown", (e) => {
+    const isActionKey =
+      e.code === "ArrowLeft" ||
+      e.code === "KeyA" ||
+      e.code === "ArrowRight" ||
+      e.code === "KeyD" ||
+      e.code === "ArrowUp" ||
+      e.code === "KeyW" ||
+      e.code === "ArrowDown" ||
+      e.code === "KeyS" ||
+      e.code === "KeyQ" ||
+      e.code === "KeyE";
+    if (!e.repeat && isActionKey) {
+      registerPlayerAction();
+    }
+
     if (e.code === "ArrowLeft" || e.code === "KeyA") gameState.keys.left = true;
     if (e.code === "ArrowRight" || e.code === "KeyD") gameState.keys.right = true;
     if (e.code === "ArrowUp" || e.code === "KeyW") gameState.keys.up = true;
@@ -172,6 +227,9 @@
   });
 
   window.addEventListener("mouseup", () => {
+    if (gameState.mouse.dragging) {
+      registerPlayerAction();
+    }
     gameState.mouse.dragging = false;
   });
 
@@ -347,6 +405,9 @@
     // Fixed reference degree ticks around the outer perimeter
     drawReferenceDial(baseRadius * 1.12);
 
+    // Gravity direction indicator arrow
+    drawGravityIndicator(baseRadius * 1.24, gameState.gravity.angle);
+
     // 1. Outer Gimbal Ring (with position indicator)
     drawGimbalRing(
       baseRadius,
@@ -379,6 +440,20 @@
     ctx.restore();
   }
 
+  function drawGravityIndicator(radius, angle) {
+    ctx.save();
+    // 0 rad = DOWN (Math.PI / 2 in canvas coords)
+    ctx.rotate(angle + Math.PI / 2);
+    ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
+    ctx.beginPath();
+    ctx.moveTo(radius + 12, 0);
+    ctx.lineTo(radius - 2, -7);
+    ctx.lineTo(radius - 2, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   function drawReferenceDial(radius) {
     ctx.save();
     ctx.strokeStyle = "rgba(251, 191, 36, 0.18)";
@@ -399,6 +474,20 @@
       ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  function drawGravityIndicator(radius, angle) {
+    ctx.save();
+    // 0 rad = DOWN (Math.PI / 2 in canvas coords)
+    ctx.rotate(angle + Math.PI / 2);
+    ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
+    ctx.beginPath();
+    ctx.moveTo(radius + 12, 0);
+    ctx.lineTo(radius - 2, -7);
+    ctx.lineTo(radius - 2, 7);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
   }
 
@@ -447,6 +536,20 @@
     ctx.arc(0, 0, radius + thickness * 0.65, -0.35, 0.35);
     ctx.stroke();
 
+    ctx.restore();
+  }
+
+  function drawGravityIndicator(radius, angle) {
+    ctx.save();
+    // 0 rad = DOWN (Math.PI / 2 in canvas coords)
+    ctx.rotate(angle + Math.PI / 2);
+    ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
+    ctx.beginPath();
+    ctx.moveTo(radius + 12, 0);
+    ctx.lineTo(radius - 2, -7);
+    ctx.lineTo(radius - 2, 7);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
   }
 
@@ -501,6 +604,20 @@
     ctx.restore();
   }
 
+  function drawGravityIndicator(radius, angle) {
+    ctx.save();
+    // 0 rad = DOWN (Math.PI / 2 in canvas coords)
+    ctx.rotate(angle + Math.PI / 2);
+    ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
+    ctx.beginPath();
+    ctx.moveTo(radius + 12, 0);
+    ctx.lineTo(radius - 2, -7);
+    ctx.lineTo(radius - 2, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   function drawNodePlatform(nx, nodeRadius, platform) {
     const platWidth = nodeRadius * 2.5;
     const platHeight = 8;
@@ -537,6 +654,20 @@
     ctx.arc(bubbleX, platHeight * 0.5, 2.8, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.restore();
+  }
+
+  function drawGravityIndicator(radius, angle) {
+    ctx.save();
+    // 0 rad = DOWN (Math.PI / 2 in canvas coords)
+    ctx.rotate(angle + Math.PI / 2);
+    ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
+    ctx.beginPath();
+    ctx.moveTo(radius + 12, 0);
+    ctx.lineTo(radius - 2, -7);
+    ctx.lineTo(radius - 2, 7);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
   }
 
@@ -583,25 +714,44 @@
 
     // Platform balance calculations & external jolt simulation
     const plat = gameState.platform;
-    if (gameState.started) {
+    if (gameState.started && !gameState.levelComplete) {
       plat.joltTimer -= dt;
       if (plat.joltTimer <= 0) {
-        plat.joltTimer = 3.2 + Math.random() * 2.8;
+        const joltScale = gameState.level === 1 ? 1 : 1.45;
+        plat.joltTimer = (gameState.level === 1 ? 3.2 : 2.2) + Math.random() * 2.5;
         plat.lastJoltDir = Math.random() < 0.5 ? -1 : 1;
-        plat.angularVelocity += plat.lastJoltDir * (0.025 + Math.random() * 0.02);
+        plat.angularVelocity += plat.lastJoltDir * (0.025 + Math.random() * 0.02) * joltScale;
         plat.joltFlash = 1;
       }
       plat.joltFlash *= 0.9;
 
-      // Player ring counter-torque & gimbal tilt help stabilize the platforms
-      const counterTorque = -gyro.outerVelocity * 0.35 - gyro.tiltY * 0.012;
-      const restoringForce = -plat.tiltAngle * 0.045;
-      plat.angularVelocity += restoringForce + counterTorque;
+      // Gravity vector: DOWN=(0,1), LEFT=(-1,0), UP=(0,-1), RIGHT=(1,0)
+      const grav = gameState.gravity;
+      const gx = -Math.sin(grav.angle);
+      const gy = Math.cos(grav.angle);
+
+      // Player ring counter-torque & gimbal tilt adapt to gravity direction
+      const counterTorque = (-gyro.outerVelocity * 0.35 - gyro.tiltY * 0.012) * (gy >= 0 ? 1 : -1);
+      const gravityPull = gx * 0.008;
+      const restoringForce = -plat.tiltAngle * (0.045 + Math.abs(gy) * 0.01);
+      plat.angularVelocity += restoringForce + counterTorque + gravityPull;
       plat.angularVelocity *= 0.94;
       plat.tiltAngle = Math.max(-0.75, Math.min(0.75, plat.tiltAngle + plat.angularVelocity));
 
       const balanceError = Math.min(1, Math.abs(plat.tiltAngle) / 0.65);
       plat.stability = Math.max(0, Math.min(100, Math.round((1 - balanceError) * 100)));
+
+      // Stabilization challenge progress (both platforms must stay >= 75% stable)
+      if (plat.stability >= 75) {
+        gameState.levelProgress = Math.min(100, gameState.levelProgress + dt * 18);
+      } else {
+        gameState.levelProgress = Math.max(0, gameState.levelProgress - dt * 8);
+      }
+
+      if (gameState.levelProgress >= 100 && gameState.level === 1) {
+        gameState.levelComplete = true;
+        levelCompleteOverlay.classList.add("active");
+      }
     }
 
     // Update HUD values & rotation feedback
@@ -621,6 +771,14 @@
       const statusLabel =
         plat.stability >= 70 ? "STABLE" : plat.stability >= 40 ? "UNSTEADY" : "CRITICAL";
       stabilityValueEl.textContent = `${plat.stability}% ${statusLabel}`;
+
+      const pct = Math.round(gameState.levelProgress);
+      levelProgressFillEl.style.width = `${pct}%`;
+      levelProgressValueEl.textContent = `${pct}%`;
+
+      const g = gameState.gravity;
+      const step = g.actionCount % g.shiftEvery;
+      gravityValueEl.textContent = `${g.labels[g.directionIndex]} (${step}/${g.shiftEvery})`;
     }
   }
 
