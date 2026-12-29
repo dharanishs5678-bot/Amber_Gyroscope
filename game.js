@@ -318,15 +318,16 @@
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Glowing fossilized amber veins in cavern walls
+    // Glowing fossilized amber veins in cavern walls (animated shimmer)
     ctx.save();
+    const veinPulse = 0.75 + Math.sin(gameState.time * 1.8) * 0.25;
     for (const vein of amberVeins) {
       const x1 = vein.x1 * width;
       const y1 = vein.y1 * height;
       const x2 = vein.x2 * width;
       const y2 = vein.y2 * height;
 
-      ctx.strokeStyle = "rgba(245, 158, 11, 0.22)";
+      ctx.strokeStyle = `rgba(245, 158, 11, ${0.22 * veinPulse})`;
       ctx.lineWidth = vein.w * 3;
       ctx.lineCap = "round";
       ctx.beginPath();
@@ -334,7 +335,7 @@
       ctx.lineTo(x2, y2);
       ctx.stroke();
 
-      ctx.strokeStyle = "rgba(251, 191, 36, 0.55)";
+      ctx.strokeStyle = `rgba(251, 191, 36, ${0.55 * veinPulse})`;
       ctx.lineWidth = vein.w * 0.8;
       ctx.beginPath();
       ctx.moveTo(x1, y1);
@@ -342,6 +343,42 @@
       ctx.stroke();
     }
     ctx.restore();
+
+    // Elevated cavern platform sections & interconnected gyroscope station conduits
+    const stationLedges = [
+      { x: 0.14, y: 0.36, w: 95, elev: "HIGH" },
+      { x: 0.86, y: 0.54, w: 105, elev: "MID" },
+      { x: 0.16, y: 0.74, w: 110, elev: "LOW" },
+    ];
+    for (const ledge of stationLedges) {
+      const lx = ledge.x * width;
+      const ly = ledge.y * height;
+
+      // Energy conduit connecting ledge to central gyroscope station
+      ctx.strokeStyle = `rgba(251, 191, 36, ${0.2 + gameState.gyroscope.pulseEnergy * 0.35})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.lineTo(cx, cy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Elevated cavern platform ledge
+      ctx.fillStyle = "#1c0e06";
+      ctx.strokeStyle = "rgba(217, 119, 6, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(lx - ledge.w * 0.5, ly, ledge.w, 12, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing amber beacon on ledge
+      ctx.fillStyle = `rgba(251, 191, 36, ${0.5 + Math.sin(gameState.time * 2.5) * 0.3})`;
+      ctx.beginPath();
+      ctx.arc(lx, ly - 5, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Fossilized amber inclusions (crystallized pods)
     for (const f of fossils) {
