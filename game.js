@@ -988,12 +988,21 @@
         gameState.levelProgress >= 100 &&
         gameState.gravity.shiftsCompleted >= 1;
       const level3Done =
-        gameState.level >= 3 &&
+        gameState.level === 3 &&
         gameState.levelProgress >= 100 &&
         gameState.levelTimer > 0;
+      const allNodesStable = plat.nodeStabilities.every((s) => s >= 70);
+      const level4Done =
+        gameState.level >= 4 &&
+        gameState.levelProgress >= 100 &&
+        gameState.levelTimer > 0 &&
+        allNodesStable;
 
-      if (level1Done || level2Done || level3Done) {
+      if (level1Done || level2Done || level3Done || level4Done) {
         gameState.levelComplete = true;
+        // Level completion animation: celebratory core pulse & shockwave
+        gyro.pulseEnergy = 1.6;
+        grav.transitionFlash = 1;
         levelCompleteTitleEl.textContent = `LEVEL ${gameState.level} COMPLETE`;
         if (gameState.level === 1) {
           levelCompleteSubtitleEl.textContent =
@@ -1001,9 +1010,12 @@
         } else if (gameState.level === 2) {
           levelCompleteSubtitleEl.textContent =
             "Gravity-shifted stabilization mastered! Cavern core unlocked.";
-        } else {
+        } else if (gameState.level === 3) {
           const rank = gameState.resonance >= 85 ? "S" : gameState.resonance >= 65 ? "A" : "B";
           levelCompleteSubtitleEl.textContent = `All 3 platforms stabilized! Rank ${rank} | Time Left: ${Math.ceil(gameState.levelTimer)}s | Hazards Avoided: ${gameState.hazards.avoidedCount}`;
+        } else {
+          const rank = gameState.resonance >= 85 ? "S" : gameState.resonance >= 65 ? "A" : "B";
+          levelCompleteSubtitleEl.textContent = `4-Node Network Synchronized! Rank ${rank} | Time Left: ${Math.ceil(gameState.levelTimer)}s | Hazards Avoided: ${gameState.hazards.avoidedCount}`;
         }
         nextLevelBtn.textContent = `UNLOCK LEVEL ${gameState.level + 1}`;
         levelCompleteOverlay.classList.add("active");
