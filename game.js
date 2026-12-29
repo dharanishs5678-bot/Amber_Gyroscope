@@ -970,13 +970,16 @@
       const isAnyObstructed = plat.obstructedLeft > 0 || plat.obstructedRight > 0;
       const movementFactor = isAnyObstructed ? 0.35 : 1;
 
+      // Advanced gyroscopic precession calculation
+      const precessionTorque = (gyro.outerVelocity - gyro.innerVelocity) * Math.sin(gyro.tiltY) * 0.08;
+
       // Player ring counter-torque (both outer & inner rings) & gimbal tilt adapt to gravity
       const ringControl = (gyro.outerVelocity * 0.35 + gyro.innerVelocity * 0.22) * movementFactor;
       const counterTorque = (-ringControl - gyro.tiltY * 0.012) * (gy >= 0 ? 1 : -1);
       const gravityPull = gx * (gameState.level === 1 ? 0.008 : 0.012);
       const restoringForce = -plat.tiltAngle * (0.045 + Math.abs(gy) * 0.01);
 
-      plat.angularVelocity += restoringForce + counterTorque + gravityPull;
+      plat.angularVelocity += restoringForce + counterTorque + gravityPull + precessionTorque;
       plat.angularVelocity = Math.max(-0.12, Math.min(0.12, plat.angularVelocity * 0.94));
       plat.tiltAngle = Math.max(-0.75, Math.min(0.75, plat.tiltAngle + plat.angularVelocity));
 
@@ -998,11 +1001,12 @@
       }
       plat.stability = Math.max(0, Math.min(100, Math.round(sum / 4)));
 
-      // Stabilization challenge progress & accurate stabilization reward
-      if (plat.stability >= 90) {
-        gameState.levelProgress = Math.min(100, gameState.levelProgress + dt * 26);
-        gameState.resonance = Math.min(100, gameState.resonance + dt * 4);
-      } else if (plat.stability >= 75) {
+      // Stabilization challenge progress & precision control reward
+      const requiredThreshold = gameState.level >= 5 ? 80 : 75;
+      if (plat.stability >= 92) {
+        gameState.levelProgress = Math.min(100, gameState.levelProgress + dt * 30);
+        gameState.resonance = Math.min(100, gameState.resonance + dt * 6);
+      } else if (plat.stability >= requiredThreshold) {
         gameState.levelProgress = Math.min(100, gameState.levelProgress + dt * 18);
       } else {
         gameState.levelProgress = Math.max(0, gameState.levelProgress - dt * 8);
