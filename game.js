@@ -17,6 +17,7 @@
   const levelProgressValueEl = document.getElementById("level-progress-value");
   const gravityValueEl = document.getElementById("gravity-value");
   const nextShiftValueEl = document.getElementById("next-shift-value");
+  const timerValueEl = document.getElementById("timer-value");
   const levelCompleteOverlay = document.getElementById("level-complete-overlay");
   const levelCompleteTitleEl = document.getElementById("level-complete-title");
   const levelCompleteSubtitleEl = document.getElementById("level-complete-subtitle");
@@ -37,6 +38,7 @@
     level: 1,
     levelComplete: false,
     levelProgress: 0,
+    levelTimer: 45,
     time: 0,
     resonance: 78,
     gyroscope: {
@@ -140,12 +142,14 @@
     triggerPulse();
   });
 
-  // Unlock Next Level (Level 2 or Level 3)
+  // Unlock Next Level (Level 2, 3, or 4)
   nextLevelBtn.addEventListener("click", () => {
     gameState.level += 1;
     gameState.levelComplete = false;
     gameState.levelProgress = 0;
+    gameState.levelTimer = 45;
     gameState.gravity.shiftsCompleted = 0;
+    gameState.hazards.avoidedCount = 0;
     gameState.platform.joltTimer = 2.0;
     levelLabelEl.textContent = `LEVEL ${gameState.level} PROGRESS`;
     levelCompleteOverlay.classList.remove("active");
@@ -878,19 +882,38 @@
         gameState.levelProgress = Math.max(0, gameState.levelProgress - dt * 8);
       }
 
+      // Timed challenge for Level 3+
+      if (gameState.level >= 3) {
+        gameState.levelTimer = Math.max(0, gameState.levelTimer - dt);
+        if (gameState.levelTimer <= 0 && gameState.levelProgress < 100) {
+          gameState.levelTimer = 45;
+          gameState.levelProgress = 0;
+        }
+      }
+
       const level1Done = gameState.level === 1 && gameState.levelProgress >= 100;
       const level2Done =
         gameState.level === 2 &&
         gameState.levelProgress >= 100 &&
         gameState.gravity.shiftsCompleted >= 1;
+      const level3Done =
+        gameState.level >= 3 &&
+        gameState.levelProgress >= 100 &&
+        gameState.levelTimer > 0;
 
-      if (level1Done || level2Done) {
+      if (level1Done || level2Done || level3Done) {
         gameState.levelComplete = true;
         levelCompleteTitleEl.textContent = `LEVEL ${gameState.level} COMPLETE`;
-        levelCompleteSubtitleEl.textContent =
-          gameState.level === 1
-            ? "Both amber resin platforms stabilized! Harmonic resonance locked."
-            : "Gravity-shifted stabilization mastered! Cavern core unlocked.";
+        if (gameState.level === 1) {
+          levelCompleteSubtitleEl.textContent =
+            "Both amber resin platforms stabilized! Harmonic resonance locked.";
+        } else if (gameState.level === 2) {
+          levelCompleteSubtitleEl.textContent =
+            "Gravity-shifted stabilization mastered! Cavern core unlocked.";
+        } else {
+          const rank = gameState.resonance >= 85 ? "S" : gameState.resonance >= 65 ? "A" : "B";
+          levelCompleteSubtitleEl.textContent = `All 3 platforms stabilized! Rank ${rank} | Time Left: ${Math.ceil(gameState.levelTimer)}s | Hazards Avoided: ${gameState.hazards.avoidedCount}`;
+        }
         nextLevelBtn.textContent = `UNLOCK LEVEL ${gameState.level + 1}`;
         levelCompleteOverlay.classList.add("active");
       }
@@ -1006,6 +1029,7 @@
       const remaining = g.shiftEvery - g.actionCount;
       gravityValueEl.textContent = g.labels[g.directionIndex];
       nextShiftValueEl.textContent = `${g.labels[nextIndex]} in ${remaining}`;
+      timerValueEl.textContent = gameState.level >= 3 ? `${Math.ceil(gameState.levelTimer)}s` : "--";
     }
   }
 
