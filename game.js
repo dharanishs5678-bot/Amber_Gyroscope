@@ -69,6 +69,11 @@
       shiftEvery: 5,
       labels: ["DOWN ↓", "LEFT ←", "UP ↑", "RIGHT →"],
     },
+    hazards: {
+      drips: [],
+      spawnTimer: 2.4,
+      hitFlash: 0,
+    },
     keys: {
       left: false,
       right: false,
@@ -828,6 +833,44 @@
         nextLevelBtn.textContent = `UNLOCK LEVEL ${gameState.level + 1}`;
         levelCompleteOverlay.classList.add("active");
       }
+
+      // Resin hazard spawning, falling animation & collision detection
+      const haz = gameState.hazards;
+      haz.hitFlash *= 0.88;
+      haz.spawnTimer -= dt;
+      if (haz.spawnTimer <= 0) {
+        haz.spawnTimer = (gameState.level >= 3 ? 1.5 : 2.3) + Math.random() * 1.4;
+        const spawnX = width * (0.28 + Math.random() * 0.44);
+        haz.drips.push({ x: spawnX, y: 40, vy: 60, telegraph: 0.65 });
+      }
+
+      const cx = width * 0.5;
+      const cy = height * 0.5;
+      const hitRadius = Math.min(width, height) * 0.22;
+
+      for (let i = haz.drips.length - 1; i >= 0; i--) {
+        const d = haz.drips[i];
+        if (d.telegraph > 0) {
+          d.telegraph -= dt;
+          continue;
+        }
+        d.vy += 190 * dt;
+        d.y += d.vy * dt;
+
+        // Collision with gyroscope / platform zone
+        const dist = Math.hypot(d.x - cx, d.y - cy);
+        if (dist < hitRadius) {
+          plat.angularVelocity += (d.x < cx ? -1 : 1) * 0.045;
+          gameState.resonance = Math.max(0, gameState.resonance - 10);
+          haz.hitFlash = 1;
+          haz.drips.splice(i, 1);
+          continue;
+        }
+
+        if (d.y > height + 20) {
+          haz.drips.splice(i, 1);
+        }
+      }
     }
 
     // Update HUD values & rotation feedback
@@ -867,6 +910,51 @@
   }
 
   let lastTime = performance.now();
+  // Drawing: Hardening Resin Drips & Hazard Warnings
+  function drawResinHazards() {
+    for (const d of gameState.hazards.drips) {
+      ctx.save();
+      if (d.telegraph > 0) {
+        // Hazard warning indicator at stalactite spawn location
+        ctx.strokeStyle = `rgba(248, 113, 113, ${0.4 + Math.sin(gameState.time * 18) * 0.35})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(d.x, 38, 10, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = "#f87171";
+        ctx.font = "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("⚠", d.x, 42);
+      } else {
+        // Teardrop hardening resin drip sprite
+        ctx.translate(d.x, d.y);
+        const grad = ctx.createLinearGradient(0, -14, 0, 10);
+        grad.addColorStop(0, "#78350f");
+        grad.addColorStop(0.55, "#d97706");
+        grad.addColorStop(1, "#fef3c7");
+        ctx.fillStyle = grad;
+
+        ctx.beginPath();
+        ctx.moveTo(0, -14);
+        ctx.quadraticCurveTo(9, 0, 0, 10);
+        ctx.quadraticCurveTo(-9, 0, 0, -14);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(254, 243, 199, 0.7)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (gameState.hazards.hitFlash > 0.02) {
+      ctx.fillStyle = `rgba(248, 113, 113, ${gameState.hazards.hitFlash * 0.22})`;
+      ctx.fillRect(0, 0, width, height);
+    }
+  }
+
   function loop(now) {
     const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
@@ -874,6 +962,7 @@
     update(dt);
     drawCavernBackground();
     drawGyroscope();
+    drawResinHazards();
 
     requestAnimationFrame(loop);
   }
