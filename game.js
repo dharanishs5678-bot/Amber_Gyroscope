@@ -626,8 +626,9 @@
       ctx.lineWidth = 1.8;
       ctx.stroke();
 
-      // Tilting platform attached to each amber resin node
-      drawNodePlatform(nx, nodeRadius, gameState.platform);
+      // Tilting platform attached to each amber resin node (with per-node angle offset)
+      const angleOffset = dir * 0.08 * Math.sin(gameState.time * 0.6);
+      drawNodePlatform(nx, nodeRadius, gameState.platform, angleOffset);
     }
 
     ctx.restore();
@@ -654,14 +655,14 @@
     ctx.restore();
   }
 
-  function drawNodePlatform(nx, nodeRadius, platform) {
+  function drawNodePlatform(nx, nodeRadius, platform, angleOffset = 0) {
     const platWidth = nodeRadius * 2.5;
     const platHeight = 8;
     const offsetY = nodeRadius + 14;
 
     ctx.save();
     ctx.translate(nx, offsetY);
-    ctx.rotate(platform.tiltAngle);
+    ctx.rotate(platform.tiltAngle + angleOffset);
 
     // Suspension strut
     ctx.strokeStyle = "rgba(251, 191, 36, 0.55)";
@@ -760,10 +761,10 @@
     if (gameState.started && !gameState.levelComplete) {
       plat.joltTimer -= dt;
       if (plat.joltTimer <= 0) {
-        const joltScale = gameState.level === 1 ? 1 : 1.45;
-        plat.joltTimer = (gameState.level === 1 ? 3.2 : 2.2) + Math.random() * 2.5;
+        const joltScale = gameState.level === 1 ? 1.15 : 1.6;
+        plat.joltTimer = (gameState.level === 1 ? 2.2 : 1.4) + Math.random() * 1.4;
         plat.lastJoltDir = Math.random() < 0.5 ? -1 : 1;
-        plat.angularVelocity += plat.lastJoltDir * (0.025 + Math.random() * 0.02) * joltScale;
+        plat.angularVelocity += plat.lastJoltDir * (0.028 + Math.random() * 0.022) * joltScale;
         plat.joltFlash = 1;
       }
       plat.joltFlash *= 0.9;
@@ -779,8 +780,9 @@
       const gx = -Math.sin(grav.visualAngle);
       const gy = Math.cos(grav.visualAngle);
 
-      // Player ring counter-torque & gimbal tilt adapt to gravity direction
-      const counterTorque = (-gyro.outerVelocity * 0.35 - gyro.tiltY * 0.012) * (gy >= 0 ? 1 : -1);
+      // Player ring counter-torque (both outer & inner rings) & gimbal tilt adapt to gravity
+      const ringControl = gyro.outerVelocity * 0.35 + gyro.innerVelocity * 0.22;
+      const counterTorque = (-ringControl - gyro.tiltY * 0.012) * (gy >= 0 ? 1 : -1);
       const gravityPull = gx * (gameState.level === 1 ? 0.008 : 0.012);
       const restoringForce = -plat.tiltAngle * (0.045 + Math.abs(gy) * 0.01);
 
@@ -795,8 +797,11 @@
       const balanceError = Math.min(1, Math.abs(plat.tiltAngle) / 0.65);
       plat.stability = Math.max(0, Math.min(100, Math.round((1 - balanceError) * 100)));
 
-      // Stabilization challenge progress (both platforms must stay >= 75% stable)
-      if (plat.stability >= 75) {
+      // Stabilization challenge progress & accurate stabilization reward
+      if (plat.stability >= 90) {
+        gameState.levelProgress = Math.min(100, gameState.levelProgress + dt * 26);
+        gameState.resonance = Math.min(100, gameState.resonance + dt * 4);
+      } else if (plat.stability >= 75) {
         gameState.levelProgress = Math.min(100, gameState.levelProgress + dt * 18);
       } else {
         gameState.levelProgress = Math.max(0, gameState.levelProgress - dt * 8);
@@ -823,7 +828,13 @@
 
       stabilityFillEl.style.width = `${plat.stability}%`;
       const statusLabel =
-        plat.stability >= 70 ? "STABLE" : plat.stability >= 40 ? "UNSTEADY" : "CRITICAL";
+        plat.stability >= 90
+          ? "ACCURATE ★"
+          : plat.stability >= 70
+            ? "STABLE"
+            : plat.stability >= 45
+              ? "UNSTEADY"
+              : "⚠ BALANCE WARNING";
       stabilityValueEl.textContent = `${plat.stability}% ${statusLabel}`;
 
       const pct = Math.round(gameState.levelProgress);
