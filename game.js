@@ -58,7 +58,10 @@
       angularVelocity: 0,
       stability: 85,
       joltTimer: 3.5,
+      joltWarning: 0,
+      joltStrength: "MINOR",
       joltFlash: 0,
+      shakeOffset: 0,
       lastJoltDir: 1,
       obstructedLeft: 0,
       obstructedRight: 0,
@@ -446,10 +449,10 @@
     }
   }
 
-  // Drawing: Two-Node Amber Resin Gyroscope
+  // Drawing: Two-Node / Three-Node Amber Resin Gyroscope
   function drawGyroscope() {
-    const cx = width * 0.5;
-    const cy = height * 0.5;
+    const cx = width * 0.5 + gameState.platform.shakeOffset;
+    const cy = height * 0.5 + gameState.platform.shakeOffset * 0.5;
     const baseRadius = Math.min(width, height) * 0.26;
     const gyro = gameState.gyroscope;
 
@@ -861,15 +864,28 @@
     // Platform balance calculations & external jolt simulation
     const plat = gameState.platform;
     if (gameState.started && !gameState.levelComplete) {
-      plat.joltTimer -= dt;
-      if (plat.joltTimer <= 0) {
-        const joltScale = gameState.level === 1 ? 1.15 : 1.6;
-        plat.joltTimer = (gameState.level === 1 ? 2.2 : 1.4) + Math.random() * 1.4;
-        plat.lastJoltDir = Math.random() < 0.5 ? -1 : 1;
-        plat.angularVelocity += plat.lastJoltDir * (0.028 + Math.random() * 0.022) * joltScale;
-        plat.joltFlash = 1;
+      // External Jolt System: warning -> randomized strength -> platform reaction
+      if (plat.joltWarning > 0) {
+        plat.joltWarning -= dt;
+        if (plat.joltWarning <= 0) {
+          const strengthMap = { MINOR: 0.022, MODERATE: 0.038, SEVERE: 0.058 };
+          const impulse = strengthMap[plat.joltStrength] || 0.025;
+          plat.angularVelocity += plat.lastJoltDir * impulse;
+          plat.joltFlash = 1;
+          plat.shakeOffset = plat.lastJoltDir * 7;
+        }
+      } else {
+        plat.joltTimer -= dt;
+        if (plat.joltTimer <= 0) {
+          plat.joltTimer = (gameState.level === 1 ? 2.4 : 1.6) + Math.random() * 1.6;
+          plat.lastJoltDir = Math.random() < 0.5 ? -1 : 1;
+          const roll = Math.random();
+          plat.joltStrength = roll < 0.4 ? "MINOR" : roll < 0.8 ? "MODERATE" : "SEVERE";
+          plat.joltWarning = 0.85;
+        }
       }
       plat.joltFlash *= 0.9;
+      plat.shakeOffset *= -0.78;
 
       // Smoothly animate gravity transition (always 90° CW)
       const grav = gameState.gravity;
@@ -902,11 +918,12 @@
       if (!Number.isFinite(plat.angularVelocity)) plat.angularVelocity = 0;
       if (!Number.isFinite(plat.tiltAngle)) plat.tiltAngle = 0;
 
-      // Combined stability calculation across all 3 nodes
+      // Combined stability calculation across all 3 nodes + jolt impact
       const baseError = Math.min(1, Math.abs(plat.tiltAngle) / 0.65);
       const obstructionPenalty =
         (plat.obstructedLeft > 0 ? 0.12 : 0) + (plat.obstructedRight > 0 ? 0.12 : 0);
-      const combinedError = Math.min(1, baseError + obstructionPenalty);
+      const joltPenalty = plat.joltFlash * 0.08;
+      const combinedError = Math.min(1, baseError + obstructionPenalty + joltPenalty);
       plat.stability = Math.max(0, Math.min(100, Math.round((1 - combinedError) * 100)));
 
       // Stabilization challenge progress & accurate stabilization reward
@@ -1114,6 +1131,22 @@
     if (gameState.hazards.hitFlash > 0.02) {
       ctx.fillStyle = `rgba(248, 113, 113, ${gameState.hazards.hitFlash * 0.22})`;
       ctx.fillRect(0, 0, width, height);
+    }
+
+    // Incoming External Jolt Warning Indicator
+    const plat = gameState.platform;
+    if (plat.joltWarning > 0) {
+      const pulse = 0.55 + Math.sin(gameState.time * 22) * 0.45;
+      ctx.save();
+      ctx.fillStyle = `rgba(251, 191, 36, ${pulse})`;
+      ctx.font = "bold 14px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        `⚡ INCOMING ${plat.joltStrength} JOLT ${plat.lastJoltDir < 0 ? "←" : "→"}`,
+        width * 0.5,
+        height * 0.16
+      );
+      ctx.restore();
     }
 
     // Draw collision splash particles
