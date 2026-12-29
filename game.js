@@ -415,6 +415,8 @@
       ctx.restore();
     }
 
+    // Incoming External Jolt Warning Indicator
+
     // Final Arena Objective banner (Level 5+)
     if (gameState.level >= 5 && gameState.started) {
       ctx.save();
@@ -428,6 +430,8 @@
       );
       ctx.restore();
     }
+
+    // Incoming External Jolt Warning Indicator
 
     // Fossilized amber inclusions (crystallized pods)
     for (const f of fossils) {
@@ -454,6 +458,8 @@
       ctx.stroke();
       ctx.restore();
     }
+
+    // Incoming External Jolt Warning Indicator
 
     // Cavern stalactites (top) & stalagmites (bottom)
     ctx.fillStyle = "#0e0704";
@@ -771,6 +777,8 @@
       ctx.restore();
     }
 
+    // Incoming External Jolt Warning Indicator
+
     ctx.restore();
   }
 
@@ -922,10 +930,11 @@
         plat.joltWarning -= dt;
         if (plat.joltWarning <= 0) {
           const strengthMap = { MINOR: 0.022, MODERATE: 0.038, SEVERE: 0.058 };
-          const impulse = strengthMap[plat.joltStrength] || 0.025;
+          const levelScale = gameState.level >= 5 ? 1.35 : 1;
+          const impulse = (strengthMap[plat.joltStrength] || 0.025) * levelScale;
           plat.angularVelocity += plat.lastJoltDir * impulse;
           plat.joltFlash = 1;
-          plat.shakeOffset = plat.lastJoltDir * 7;
+          plat.shakeOffset = plat.lastJoltDir * 7 * levelScale;
         }
       } else {
         plat.joltTimer -= dt;
@@ -1054,15 +1063,17 @@
       if (haz.spawnTimer <= 0) {
         haz.spawnTimer =
           (gameState.level >= 4 ? 0.95 : gameState.level >= 3 ? 1.5 : 2.3) + Math.random() * 1.1;
-        // Alternate between predictable lane sweep and randomized lane
-        const usePattern = Math.random() < 0.55;
-        const laneIndex = usePattern
-          ? haz.patternIndex % haz.lanes.length
-          : Math.floor(Math.random() * haz.lanes.length);
-        if (usePattern) haz.patternIndex += 1;
+        const spawnCount = gameState.level >= 5 ? 2 : 1;
+        for (let c = 0; c < spawnCount; c++) {
+          const usePattern = Math.random() < 0.55;
+          const laneIndex = usePattern
+            ? (haz.patternIndex + c * 2) % haz.lanes.length
+            : Math.floor(Math.random() * haz.lanes.length);
+          if (usePattern && c === 0) haz.patternIndex += 1;
 
-        const spawnX = width * haz.lanes[laneIndex];
-        haz.drips.push({ x: spawnX, y: 40, vy: 60, telegraph: 0.75, maxTelegraph: 0.75 });
+          const spawnX = width * haz.lanes[laneIndex];
+          haz.drips.push({ x: spawnX, y: 40, vy: 60, telegraph: 0.75, maxTelegraph: 0.75 });
+        }
       }
 
       const cx = width * 0.5;
@@ -1211,9 +1222,22 @@
       ctx.restore();
     }
 
+    // Incoming External Jolt Warning Indicator
+
     if (gameState.hazards.hitFlash > 0.02) {
       ctx.fillStyle = `rgba(248, 113, 113, ${gameState.hazards.hitFlash * 0.22})`;
       ctx.fillRect(0, 0, width, height);
+    }
+
+    // Critical Stability Warning Indicator
+    if (plat.stability < 35 && gameState.started) {
+      const critPulse = 0.5 + Math.sin(gameState.time * 24) * 0.5;
+      ctx.save();
+      ctx.fillStyle = `rgba(248, 113, 113, ${critPulse})`;
+      ctx.font = "bold 16px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("⚠ CRITICAL STABILITY — REPOSITION RINGS!", width * 0.5, height * 0.21);
+      ctx.restore();
     }
 
     // Incoming External Jolt Warning Indicator
@@ -1231,6 +1255,8 @@
       );
       ctx.restore();
     }
+
+    // Incoming External Jolt Warning Indicator
 
     // Draw collision splash particles
     for (const sp of gameState.hazards.splashes) {
