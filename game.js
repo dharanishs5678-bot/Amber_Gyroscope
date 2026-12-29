@@ -10,6 +10,8 @@
   const resonanceFillEl = document.getElementById("resonance-fill");
   const rotationFeedbackEl = document.getElementById("rotation-feedback");
   const tiltValueEl = document.getElementById("tilt-value");
+  const stabilityFillEl = document.getElementById("stability-fill");
+  const stabilityValueEl = document.getElementById("stability-value");
 
   const btnLeft = document.getElementById("btn-left");
   const btnRight = document.getElementById("btn-right");
@@ -36,6 +38,14 @@
       nodePhase: 0,
       alignmentDelta: 0,
       isAligned: false,
+    },
+    platform: {
+      tiltAngle: 0,
+      angularVelocity: 0,
+      stability: 85,
+      joltTimer: 3.5,
+      joltFlash: 0,
+      lastJoltDir: 1,
     },
     keys: {
       left: false,
@@ -100,6 +110,8 @@
   function triggerPulse() {
     gameState.gyroscope.pulseEnergy = 1;
     gameState.resonance = Math.min(100, gameState.resonance + 8);
+    gameState.platform.angularVelocity *= 0.45;
+    gameState.platform.tiltAngle *= 0.72;
   }
 
   // Keyboard Controls
@@ -481,7 +493,49 @@
       ctx.strokeStyle = "rgba(254, 243, 199, 0.75)";
       ctx.lineWidth = 1.8;
       ctx.stroke();
+
+      // Tilting platform attached to each amber resin node
+      drawNodePlatform(nx, nodeRadius, gameState.platform);
     }
+
+    ctx.restore();
+  }
+
+  function drawNodePlatform(nx, nodeRadius, platform) {
+    const platWidth = nodeRadius * 2.5;
+    const platHeight = 8;
+    const offsetY = nodeRadius + 14;
+
+    ctx.save();
+    ctx.translate(nx, offsetY);
+    ctx.rotate(platform.tiltAngle);
+
+    // Suspension strut
+    ctx.strokeStyle = "rgba(251, 191, 36, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(0, 0);
+    ctx.stroke();
+
+    // Platform deck
+    const stabilityColor =
+      platform.stability >= 70 ? "#34d399" : platform.stability >= 40 ? "#fbbf24" : "#f87171";
+
+    ctx.fillStyle = "#2b1608";
+    ctx.strokeStyle = stabilityColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-platWidth * 0.5, 0, platWidth, platHeight, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Level indicator bubble on platform
+    const bubbleX = Math.max(-platWidth * 0.35, Math.min(platWidth * 0.35, platform.tiltAngle * 24));
+    ctx.fillStyle = stabilityColor;
+    ctx.beginPath();
+    ctx.arc(bubbleX, platHeight * 0.5, 2.8, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore();
   }
@@ -527,6 +581,29 @@
     // Decay pulse energy
     gyro.pulseEnergy *= 0.92;
 
+    // Platform balance calculations & external jolt simulation
+    const plat = gameState.platform;
+    if (gameState.started) {
+      plat.joltTimer -= dt;
+      if (plat.joltTimer <= 0) {
+        plat.joltTimer = 3.2 + Math.random() * 2.8;
+        plat.lastJoltDir = Math.random() < 0.5 ? -1 : 1;
+        plat.angularVelocity += plat.lastJoltDir * (0.025 + Math.random() * 0.02);
+        plat.joltFlash = 1;
+      }
+      plat.joltFlash *= 0.9;
+
+      // Player ring counter-torque & gimbal tilt help stabilize the platforms
+      const counterTorque = -gyro.outerVelocity * 0.35 - gyro.tiltY * 0.012;
+      const restoringForce = -plat.tiltAngle * 0.045;
+      plat.angularVelocity += restoringForce + counterTorque;
+      plat.angularVelocity *= 0.94;
+      plat.tiltAngle = Math.max(-0.75, Math.min(0.75, plat.tiltAngle + plat.angularVelocity));
+
+      const balanceError = Math.min(1, Math.abs(plat.tiltAngle) / 0.65);
+      plat.stability = Math.max(0, Math.min(100, Math.round((1 - balanceError) * 100)));
+    }
+
     // Update HUD values & rotation feedback
     if (gameState.started) {
       const rpm = Math.round(Math.abs(gyro.outerVelocity) * 6000);
@@ -539,6 +616,11 @@
       const innerDir =
         Math.abs(gyro.innerVelocity) < 0.002 ? "IDLE" : gyro.innerVelocity > 0 ? "CW ↻" : "CCW ↺";
       rotationFeedbackEl.textContent = `OUT ${outerDir} | IN ${innerDir}`;
+
+      stabilityFillEl.style.width = `${plat.stability}%`;
+      const statusLabel =
+        plat.stability >= 70 ? "STABLE" : plat.stability >= 40 ? "UNSTEADY" : "CRITICAL";
+      stabilityValueEl.textContent = `${plat.stability}% ${statusLabel}`;
     }
   }
 
