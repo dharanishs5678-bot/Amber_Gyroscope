@@ -76,6 +76,9 @@
       splashes: [],
       spawnTimer: 2.4,
       hitFlash: 0,
+      avoidedCount: 0,
+      patternIndex: 0,
+      lanes: [0.25, 0.37, 0.5, 0.63, 0.75],
     },
     keys: {
       left: false,
@@ -868,8 +871,15 @@
       haz.spawnTimer -= dt;
       if (haz.spawnTimer <= 0) {
         haz.spawnTimer = (gameState.level >= 3 ? 1.5 : 2.3) + Math.random() * 1.4;
-        const spawnX = width * (0.28 + Math.random() * 0.44);
-        haz.drips.push({ x: spawnX, y: 40, vy: 60, telegraph: 0.65 });
+        // Alternate between predictable lane sweep and randomized lane
+        const usePattern = Math.random() < 0.55;
+        const laneIndex = usePattern
+          ? haz.patternIndex % haz.lanes.length
+          : Math.floor(Math.random() * haz.lanes.length);
+        if (usePattern) haz.patternIndex += 1;
+
+        const spawnX = width * haz.lanes[laneIndex];
+        haz.drips.push({ x: spawnX, y: 40, vy: 60, telegraph: 0.75, maxTelegraph: 0.75 });
       }
 
       const cx = width * 0.5;
@@ -915,6 +925,10 @@
         }
 
         if (d.y > height + 20) {
+          // Reward successful hazard avoidance
+          haz.avoidedCount += 1;
+          gameState.resonance = Math.min(100, gameState.resonance + 3);
+          gameState.levelProgress = Math.min(100, gameState.levelProgress + 4);
           haz.drips.splice(i, 1);
         }
       }
@@ -971,11 +985,12 @@
     for (const d of gameState.hazards.drips) {
       ctx.save();
       if (d.telegraph > 0) {
-        // Hazard warning indicator at stalactite spawn location
-        ctx.strokeStyle = `rgba(248, 113, 113, ${0.4 + Math.sin(gameState.time * 18) * 0.35})`;
+        // Hazard timing indicator: shrinking countdown ring at stalactite lane
+        const ratio = d.telegraph / (d.maxTelegraph || 0.75);
+        ctx.strokeStyle = `rgba(248, 113, 113, ${0.45 + Math.sin(gameState.time * 18) * 0.35})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(d.x, 38, 10, 0, Math.PI * 2);
+        ctx.arc(d.x, 38, 8 + ratio * 14, 0, Math.PI * 2);
         ctx.stroke();
 
         ctx.fillStyle = "#f87171";
