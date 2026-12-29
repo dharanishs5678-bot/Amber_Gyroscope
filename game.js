@@ -58,6 +58,8 @@
       joltTimer: 3.5,
       joltFlash: 0,
       lastJoltDir: 1,
+      obstructedLeft: 0,
+      obstructedRight: 0,
     },
     gravity: {
       directionIndex: 0, // 0: DOWN, 1: LEFT, 2: UP, 3: RIGHT (90° CW steps)
@@ -71,6 +73,7 @@
     },
     hazards: {
       drips: [],
+      splashes: [],
       spawnTimer: 2.4,
       hitFlash: 0,
     },
@@ -638,7 +641,8 @@
 
       // Tilting platform attached to each amber resin node (with per-node angle offset)
       const angleOffset = dir * 0.08 * Math.sin(gameState.time * 0.6);
-      drawNodePlatform(nx, nodeRadius, gameState.platform, angleOffset);
+      const isObstructed = dir === -1 ? gameState.platform.obstructedLeft > 0 : gameState.platform.obstructedRight > 0;
+      drawNodePlatform(nx, nodeRadius, gameState.platform, angleOffset, isObstructed);
     }
 
     ctx.restore();
@@ -665,7 +669,7 @@
     ctx.restore();
   }
 
-  function drawNodePlatform(nx, nodeRadius, platform, angleOffset = 0) {
+  function drawNodePlatform(nx, nodeRadius, platform, angleOffset = 0, isObstructed = false) {
     const platWidth = nodeRadius * 2.5;
     const platHeight = 8;
     const offsetY = nodeRadius + 14;
@@ -683,16 +687,34 @@
     ctx.stroke();
 
     // Platform deck
-    const stabilityColor =
-      platform.stability >= 70 ? "#34d399" : platform.stability >= 40 ? "#fbbf24" : "#f87171";
+    const stabilityColor = isObstructed
+      ? "#f87171"
+      : platform.stability >= 70
+        ? "#34d399"
+        : platform.stability >= 40
+          ? "#fbbf24"
+          : "#f87171";
 
-    ctx.fillStyle = "#2b1608";
+    ctx.fillStyle = isObstructed ? "#451a03" : "#2b1608";
     ctx.strokeStyle = stabilityColor;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(-platWidth * 0.5, 0, platWidth, platHeight, 4);
     ctx.fill();
     ctx.stroke();
+
+    // Hardened resin obstruction crust
+    if (isObstructed) {
+      ctx.fillStyle = "rgba(217, 119, 6, 0.85)";
+      ctx.beginPath();
+      ctx.roundRect(-platWidth * 0.42, -5, platWidth * 0.84, 7, 3);
+      ctx.fill();
+
+      ctx.fillStyle = "#fef3c7";
+      ctx.font = "bold 9px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("BLOCKED", 0, -9);
+    }
 
     // Level indicator bubble on platform
     const bubbleX = Math.max(-platWidth * 0.35, Math.min(platWidth * 0.35, platform.tiltAngle * 24));
@@ -729,10 +751,10 @@
     gameState.time += dt;
     const gyro = gameState.gyroscope;
 
-    // Player controls affect gyroscope spin & tilt
+    // Player controls affect gyroscope spin & tilt (prevent using blocked sections)
     if (gameState.started) {
-      if (gameState.keys.left) gyro.outerVelocity -= 0.0016;
-      if (gameState.keys.right) gyro.outerVelocity += 0.0016;
+      if (gameState.keys.left && gameState.platform.obstructedLeft <= 0) gyro.outerVelocity -= 0.0016;
+      if (gameState.keys.right && gameState.platform.obstructedRight <= 0) gyro.outerVelocity += 0.0016;
       if (gameState.keys.innerCCW) gyro.innerVelocity -= 0.002;
       if (gameState.keys.innerCW) gyro.innerVelocity += 0.002;
       if (gameState.keys.up) gyro.tiltY = Math.max(-1.1, gyro.tiltY - 0.03);
@@ -790,8 +812,14 @@
       const gx = -Math.sin(grav.visualAngle);
       const gy = Math.cos(grav.visualAngle);
 
+      // Decay platform obstruction timers & reduce movement when resin hardens
+      plat.obstructedLeft = Math.max(0, plat.obstructedLeft - dt);
+      plat.obstructedRight = Math.max(0, plat.obstructedRight - dt);
+      const isAnyObstructed = plat.obstructedLeft > 0 || plat.obstructedRight > 0;
+      const movementFactor = isAnyObstructed ? 0.35 : 1;
+
       // Player ring counter-torque (both outer & inner rings) & gimbal tilt adapt to gravity
-      const ringControl = gyro.outerVelocity * 0.35 + gyro.innerVelocity * 0.22;
+      const ringControl = (gyro.outerVelocity * 0.35 + gyro.innerVelocity * 0.22) * movementFactor;
       const counterTorque = (-ringControl - gyro.tiltY * 0.012) * (gy >= 0 ? 1 : -1);
       const gravityPull = gx * (gameState.level === 1 ? 0.008 : 0.012);
       const restoringForce = -plat.tiltAngle * (0.045 + Math.abs(gy) * 0.01);
@@ -857,12 +885,31 @@
         d.vy += 190 * dt;
         d.y += d.vy * dt;
 
-        // Collision with gyroscope / platform zone
+        // Collision with left/right platforms
         const dist = Math.hypot(d.x - cx, d.y - cy);
         if (dist < hitRadius) {
-          plat.angularVelocity += (d.x < cx ? -1 : 1) * 0.045;
+          const hitLeft = d.x < cx;
+          if (hitLeft) {
+            plat.obstructedLeft = 3.5;
+          } else {
+            plat.obstructedRight = 3.5;
+          }
+          plat.angularVelocity += (hitLeft ? -1 : 1) * 0.045;
           gameState.resonance = Math.max(0, gameState.resonance - 10);
           haz.hitFlash = 1;
+
+          // Spawn collision splash particles
+          for (let s = 0; s < 8; s++) {
+            const a = (s / 8) * Math.PI * 2;
+            haz.splashes.push({
+              x: d.x,
+              y: d.y,
+              vx: Math.cos(a) * (40 + Math.random() * 60),
+              vy: Math.sin(a) * (40 + Math.random() * 60),
+              life: 1,
+            });
+          }
+
           haz.drips.splice(i, 1);
           continue;
         }
@@ -870,6 +917,15 @@
         if (d.y > height + 20) {
           haz.drips.splice(i, 1);
         }
+      }
+
+      // Update collision splash particles
+      for (let i = haz.splashes.length - 1; i >= 0; i--) {
+        const sp = haz.splashes[i];
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.life -= dt * 2.2;
+        if (sp.life <= 0) haz.splashes.splice(i, 1);
       }
     }
 
@@ -952,6 +1008,14 @@
     if (gameState.hazards.hitFlash > 0.02) {
       ctx.fillStyle = `rgba(248, 113, 113, ${gameState.hazards.hitFlash * 0.22})`;
       ctx.fillRect(0, 0, width, height);
+    }
+
+    // Draw collision splash particles
+    for (const sp of gameState.hazards.splashes) {
+      ctx.fillStyle = `rgba(251, 191, 36, ${sp.life})`;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, 3.2 * sp.life, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
