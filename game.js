@@ -18,6 +18,7 @@
   const gravityValueEl = document.getElementById("gravity-value");
   const nextShiftValueEl = document.getElementById("next-shift-value");
   const timerValueEl = document.getElementById("timer-value");
+  const nodeStatusValueEl = document.getElementById("node-status-value");
   const levelCompleteOverlay = document.getElementById("level-complete-overlay");
   const levelCompleteTitleEl = document.getElementById("level-complete-title");
   const levelCompleteSubtitleEl = document.getElementById("level-complete-subtitle");
@@ -67,6 +68,7 @@
       obstructedLeft: 0,
       obstructedRight: 0,
       recoveryCooldown: 0,
+      nodeStabilities: [85, 85, 85, 85],
     },
     gravity: {
       directionIndex: 0, // 0: DOWN, 1: LEFT, 2: UP, 3: RIGHT (90° CW steps)
@@ -662,13 +664,13 @@
 
   function drawTwoNodeAmberResin(spanRadius, gyro) {
     const nodeOffset = spanRadius * 0.68;
-    const nodeRadius = spanRadius * (0.24 + gyro.pulseEnergy * 0.04);
-    const nodeCount = 3;
+    const nodeRadius = spanRadius * (0.22 + gyro.pulseEnergy * 0.04);
+    const nodeCount = 4;
 
     ctx.save();
     ctx.rotate(gyro.nodePhase);
 
-    // Node connection indicators (triangular resin filaments between all 3 nodes)
+    // Node connection indicators (4-node square + cross-brace network)
     const connColor =
       gameState.platform.stability >= 70
         ? "rgba(52, 211, 153, 0.75)"
@@ -677,7 +679,7 @@
           : "rgba(248, 113, 113, 0.85)";
 
     ctx.strokeStyle = connColor;
-    ctx.lineWidth = 3.5 + gyro.pulseEnergy * 2.5;
+    ctx.lineWidth = 3 + gyro.pulseEnergy * 2.5;
     ctx.beginPath();
     for (let i = 0; i < nodeCount; i++) {
       const a = (i * Math.PI * 2) / nodeCount;
@@ -689,7 +691,7 @@
     ctx.closePath();
     ctx.stroke();
 
-    // Draw 3 amber resin nodes spaced 120° apart
+    // Draw 4 amber resin nodes spaced 90° apart
     for (let i = 0; i < nodeCount; i++) {
       const a = (i * Math.PI * 2) / nodeCount;
       const nx = Math.cos(a) * nodeOffset;
@@ -725,11 +727,18 @@
       ctx.lineWidth = 1.8;
       ctx.stroke();
 
+      // Individual node status label
+      const nStab = gameState.platform.nodeStabilities[i] ?? 85;
+      ctx.fillStyle = nStab >= 70 ? "#34d399" : nStab >= 45 ? "#fbbf24" : "#f87171";
+      ctx.font = "bold 9px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`N${i + 1}:${nStab}%`, nx, ny - nodeRadius - 5);
+
       // Tilting platform attached to each node
-      const angleOffset = (i - 1) * 0.06 * Math.sin(gameState.time * 0.6);
+      const angleOffset = (i - 1.5) * 0.05 * Math.sin(gameState.time * 0.6);
       const isObstructed =
         (i === 0 && gameState.platform.obstructedRight > 0) ||
-        (i === 1 && gameState.platform.obstructedLeft > 0);
+        (i === 2 && gameState.platform.obstructedLeft > 0);
       ctx.save();
       ctx.translate(nx, ny);
       drawNodePlatform(0, nodeRadius, gameState.platform, angleOffset, isObstructed);
@@ -940,13 +949,19 @@
       if (!Number.isFinite(plat.angularVelocity)) plat.angularVelocity = 0;
       if (!Number.isFinite(plat.tiltAngle)) plat.tiltAngle = 0;
 
-      // Combined stability calculation across all 3 nodes + jolt impact
+      // Network stability calculation across all 4 nodes + coordinated ring bonus
       const baseError = Math.min(1, Math.abs(plat.tiltAngle) / 0.65);
-      const obstructionPenalty =
-        (plat.obstructedLeft > 0 ? 0.12 : 0) + (plat.obstructedRight > 0 ? 0.12 : 0);
+      const coordBonus = gyro.isAligned ? 0.08 : 0;
       const joltPenalty = plat.joltFlash * 0.08;
-      const combinedError = Math.min(1, baseError + obstructionPenalty + joltPenalty);
-      plat.stability = Math.max(0, Math.min(100, Math.round((1 - combinedError) * 100)));
+      let sum = 0;
+      for (let i = 0; i < 4; i++) {
+        const obs =
+          (i === 0 && plat.obstructedRight > 0) || (i === 2 && plat.obstructedLeft > 0) ? 0.16 : 0;
+        const nodeErr = Math.max(0, Math.min(1, baseError + obs + joltPenalty - coordBonus));
+        plat.nodeStabilities[i] = Math.round((1 - nodeErr) * 100);
+        sum += plat.nodeStabilities[i];
+      }
+      plat.stability = Math.max(0, Math.min(100, Math.round(sum / 4)));
 
       // Stabilization challenge progress & accurate stabilization reward
       if (plat.stability >= 90) {
@@ -1107,6 +1122,9 @@
       gravityValueEl.textContent = g.labels[g.directionIndex];
       nextShiftValueEl.textContent = `${g.labels[nextIndex]} in ${remaining}`;
       timerValueEl.textContent = gameState.level >= 3 ? `${Math.ceil(gameState.levelTimer)}s` : "--";
+      nodeStatusValueEl.textContent = plat.nodeStabilities
+        .map((s, idx) => `N${idx + 1}:${s}`)
+        .join(" ");
       btnRecovery.textContent =
         plat.recoveryCooldown > 0
           ? `RECOVERY (${Math.ceil(plat.recoveryCooldown)}s)`
