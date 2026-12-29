@@ -23,14 +23,19 @@
   const gameState = {
     started: false,
     time: 0,
-    outerAngle: 0,
-    middleAngle: 0,
-    innerAngle: 0,
-    spinVelocity: 0.015,
-    tiltX: 0,
-    tiltY: 0,
     resonance: 78,
-    pulseEnergy: 0,
+    gyroscope: {
+      outerAngle: 0,
+      innerAngle: Math.PI * 0.25,
+      outerVelocity: 0.014,
+      innerVelocity: -0.022,
+      tiltX: 0,
+      tiltY: 0,
+      pulseEnergy: 0,
+      nodePhase: 0,
+      alignmentDelta: 0,
+      isAligned: false,
+    },
     keys: {
       left: false,
       right: false,
@@ -85,7 +90,7 @@
   });
 
   function triggerPulse() {
-    gameState.pulseEnergy = 1;
+    gameState.gyroscope.pulseEnergy = 1;
     gameState.resonance = Math.min(100, gameState.resonance + 8);
   }
 
@@ -245,19 +250,20 @@
     }
   }
 
-  // Drawing: Main Gyroscope Structure
+  // Drawing: Two-Node Amber Resin Gyroscope
   function drawGyroscope() {
     const cx = width * 0.5;
     const cy = height * 0.5;
-    const baseRadius = Math.min(width, height) * 0.25;
+    const baseRadius = Math.min(width, height) * 0.26;
+    const gyro = gameState.gyroscope;
 
     ctx.save();
     ctx.translate(cx, cy);
 
     // Ambient core aura
-    const auraRadius = baseRadius * (1.25 + gameState.pulseEnergy * 0.45);
+    const auraRadius = baseRadius * (1.28 + gyro.pulseEnergy * 0.45);
     const aura = ctx.createRadialGradient(0, 0, baseRadius * 0.1, 0, 0, auraRadius);
-    aura.addColorStop(0, `rgba(251, 191, 36, ${0.32 + gameState.pulseEnergy * 0.35})`);
+    aura.addColorStop(0, `rgba(251, 191, 36, ${0.3 + gyro.pulseEnergy * 0.35})`);
     aura.addColorStop(0.55, "rgba(217, 119, 6, 0.12)");
     aura.addColorStop(1, "rgba(120, 53, 15, 0)");
     ctx.fillStyle = aura;
@@ -265,37 +271,65 @@
     ctx.arc(0, 0, auraRadius, 0, Math.PI * 2);
     ctx.fill();
 
-    // 1. Outer Gimbal Ring
-    drawGimbalRing(baseRadius, 12, gameState.outerAngle, 1, 1, "#d97706", "#fbbf24");
+    // Fixed reference degree ticks around the outer perimeter
+    drawReferenceDial(baseRadius * 1.12);
 
-    // 2. Middle Gimbal Ring (tilted by player)
-    const midScaleY = Math.max(0.28, Math.cos(gameState.tiltY * 0.8));
-    drawGimbalRing(baseRadius * 0.76, 9, gameState.middleAngle, 1, midScaleY, "#b45309", "#f59e0b");
+    // 1. Outer Gimbal Ring (with position indicator)
+    drawGimbalRing(
+      baseRadius,
+      12,
+      gyro.outerAngle,
+      1,
+      1,
+      "#b45309",
+      "#fbbf24",
+      "OUTER"
+    );
 
-    // 3. Inner Gimbal Ring (cross-tilted)
-    const innerScaleX = Math.max(0.28, Math.cos(gameState.tiltX * 0.8));
-    drawGimbalRing(baseRadius * 0.52, 7, gameState.innerAngle, innerScaleX, 1, "#92400e", "#fde68a");
+    // 2. Inner Gimbal Ring (tilted by player, with position indicator)
+    const innerScaleY = Math.max(0.32, Math.cos(gyro.tiltY * 0.85));
+    const innerScaleX = Math.max(0.32, Math.cos(gyro.tiltX * 0.65));
+    drawGimbalRing(
+      baseRadius * 0.68,
+      9,
+      gyro.innerAngle,
+      innerScaleX,
+      innerScaleY,
+      "#92400e",
+      "#fde68a",
+      "INNER"
+    );
 
-    // 4. Central Amber Core
-    const coreRadius = baseRadius * (0.2 + gameState.pulseEnergy * 0.05);
-    const coreGrad = ctx.createRadialGradient(-coreRadius * 0.25, -coreRadius * 0.25, 2, 0, 0, coreRadius);
-    coreGrad.addColorStop(0, "#fef3c7");
-    coreGrad.addColorStop(0.45, "#fbbf24");
-    coreGrad.addColorStop(1, "#b45309");
-
-    ctx.fillStyle = coreGrad;
-    ctx.beginPath();
-    ctx.arc(0, 0, coreRadius, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = "rgba(254, 243, 199, 0.7)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    // 3. Two-Node Amber Resin Core Assembly
+    drawTwoNodeAmberResin(baseRadius * 0.38, gyro);
 
     ctx.restore();
   }
 
-  function drawGimbalRing(radius, thickness, angle, scaleX, scaleY, darkColor, brightColor) {
+  function drawReferenceDial(radius) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(251, 191, 36, 0.18)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const isMajor = i % 6 === 0;
+      const r1 = radius - (isMajor ? 7 : 4);
+      const r2 = radius + (isMajor ? 7 : 3);
+      ctx.strokeStyle = isMajor ? "rgba(251, 191, 36, 0.5)" : "rgba(251, 191, 36, 0.22)";
+      ctx.lineWidth = isMajor ? 2 : 1;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawGimbalRing(radius, thickness, angle, scaleX, scaleY, darkColor, brightColor, label) {
     ctx.save();
     ctx.scale(scaleX, scaleY);
     ctx.rotate(angle);
@@ -307,22 +341,85 @@
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Inner highlight
+    // Inner bevel highlight
     ctx.strokeStyle = brightColor;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, radius - thickness * 0.25, 0, Math.PI * 2);
+    ctx.arc(0, 0, radius - thickness * 0.28, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Gimbal pivot nodes (4 cardinal points)
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2;
-      const nx = Math.cos(a) * radius;
-      const ny = Math.sin(a) * radius;
-      ctx.fillStyle = brightColor;
+    // Visual position indicator: glowing alignment chevron at 0 rad
+    const indX = radius;
+    ctx.fillStyle = "#fef3c7";
+    ctx.shadowColor = "#fbbf24";
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(indX + thickness * 0.9, 0);
+    ctx.lineTo(indX - thickness * 0.4, -thickness * 0.55);
+    ctx.lineTo(indX - thickness * 0.4, thickness * 0.55);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Opposing counterweight node at PI rad
+    ctx.fillStyle = brightColor;
+    ctx.beginPath();
+    ctx.arc(-radius, 0, thickness * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ring position arc trail
+    ctx.strokeStyle = "rgba(254, 243, 199, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + thickness * 0.65, -0.35, 0.35);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawTwoNodeAmberResin(spanRadius, gyro) {
+    const nodeOffset = spanRadius * 0.62;
+    const nodeRadius = spanRadius * (0.28 + gyro.pulseEnergy * 0.05);
+
+    ctx.save();
+    ctx.rotate(gyro.nodePhase);
+
+    // Connecting amber resin bridge between the two nodes
+    const bridgeGrad = ctx.createLinearGradient(-nodeOffset, 0, nodeOffset, 0);
+    bridgeGrad.addColorStop(0, "rgba(251, 191, 36, 0.85)");
+    bridgeGrad.addColorStop(0.5, "rgba(254, 243, 199, 0.95)");
+    bridgeGrad.addColorStop(1, "rgba(251, 191, 36, 0.85)");
+    ctx.strokeStyle = bridgeGrad;
+    ctx.lineWidth = 5 + gyro.pulseEnergy * 3;
+    ctx.beginPath();
+    ctx.moveTo(-nodeOffset, 0);
+    ctx.lineTo(nodeOffset, 0);
+    ctx.stroke();
+
+    // Draw Node A (left) and Node B (right)
+    for (const dir of [-1, 1]) {
+      const nx = dir * nodeOffset;
+      const nodeGrad = ctx.createRadialGradient(
+        nx - nodeRadius * 0.25,
+        -nodeRadius * 0.25,
+        2,
+        nx,
+        0,
+        nodeRadius
+      );
+      nodeGrad.addColorStop(0, "#fef3c7");
+      nodeGrad.addColorStop(0.4, "#fbbf24");
+      nodeGrad.addColorStop(0.8, "#d97706");
+      nodeGrad.addColorStop(1, "#78350f");
+
+      ctx.fillStyle = nodeGrad;
       ctx.beginPath();
-      ctx.arc(nx, ny, thickness * 0.48, 0, Math.PI * 2);
+      ctx.arc(nx, 0, nodeRadius, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.strokeStyle = "rgba(254, 243, 199, 0.75)";
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
     }
 
     ctx.restore();
@@ -330,38 +427,45 @@
 
   function update(dt) {
     gameState.time += dt;
+    const gyro = gameState.gyroscope;
 
     // Player controls affect gyroscope spin & tilt
     if (gameState.started) {
-      if (gameState.keys.left) gameState.spinVelocity -= 0.0012;
-      if (gameState.keys.right) gameState.spinVelocity += 0.0012;
-      if (gameState.keys.up) gameState.tiltY = Math.max(-1.1, gameState.tiltY - 0.03);
-      if (gameState.keys.down) gameState.tiltY = Math.min(1.1, gameState.tiltY + 0.03);
+      if (gameState.keys.left) gyro.outerVelocity -= 0.0014;
+      if (gameState.keys.right) gyro.outerVelocity += 0.0014;
+      if (gameState.keys.up) gyro.tiltY = Math.max(-1.1, gyro.tiltY - 0.03);
+      if (gameState.keys.down) gyro.tiltY = Math.min(1.1, gyro.tiltY + 0.03);
     }
 
-    // Clamp spin velocity & apply gentle damping
-    gameState.spinVelocity = Math.max(-0.08, Math.min(0.08, gameState.spinVelocity));
+    // Clamp & damp outer velocity; inner ring counter-rotates proportionally
+    gyro.outerVelocity = Math.max(-0.08, Math.min(0.08, gyro.outerVelocity));
     if (!gameState.keys.left && !gameState.keys.right) {
-      gameState.spinVelocity *= 0.992;
-      if (Math.abs(gameState.spinVelocity) < 0.012) {
-        gameState.spinVelocity += (0.012 - gameState.spinVelocity) * 0.02;
+      gyro.outerVelocity *= 0.992;
+      if (Math.abs(gyro.outerVelocity) < 0.012) {
+        gyro.outerVelocity += (0.012 - gyro.outerVelocity) * 0.02;
       }
     }
+    gyro.innerVelocity = -gyro.outerVelocity * 1.55;
 
-    gameState.tiltX = Math.sin(gameState.time * 0.7) * 0.45;
-    gameState.outerAngle += gameState.spinVelocity;
-    gameState.middleAngle -= gameState.spinVelocity * 1.45;
-    gameState.innerAngle += gameState.spinVelocity * 2.1;
+    gyro.tiltX = Math.sin(gameState.time * 0.7) * 0.45;
+    gyro.outerAngle = (gyro.outerAngle + gyro.outerVelocity) % (Math.PI * 2);
+    gyro.innerAngle = (gyro.innerAngle + gyro.innerVelocity) % (Math.PI * 2);
+    gyro.nodePhase = (gyro.nodePhase + gyro.outerVelocity * 0.65) % (Math.PI * 2);
+
+    // Alignment state between outer & inner rings
+    const rawDiff = Math.abs(gyro.outerAngle - gyro.innerAngle) % (Math.PI * 2);
+    gyro.alignmentDelta = Math.min(rawDiff, Math.PI * 2 - rawDiff);
+    gyro.isAligned = gyro.alignmentDelta < 0.2;
 
     // Decay pulse energy
-    gameState.pulseEnergy *= 0.92;
+    gyro.pulseEnergy *= 0.92;
 
     // Update HUD values
     if (gameState.started) {
-      const rpm = Math.round(Math.abs(gameState.spinVelocity) * 6000);
+      const rpm = Math.round(Math.abs(gyro.outerVelocity) * 6000);
       rpmValueEl.textContent = rpm;
       resonanceFillEl.style.width = `${Math.round(gameState.resonance)}%`;
-      tiltValueEl.innerHTML = `${Math.round((gameState.tiltY * 180) / Math.PI)}&deg;`;
+      tiltValueEl.innerHTML = `${Math.round((gyro.tiltY * 180) / Math.PI)}&deg;`;
     }
   }
 
