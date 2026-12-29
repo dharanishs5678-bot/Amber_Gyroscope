@@ -599,33 +599,54 @@
   }
 
   function drawTwoNodeAmberResin(spanRadius, gyro) {
-    const nodeOffset = spanRadius * 0.62;
-    const nodeRadius = spanRadius * (0.28 + gyro.pulseEnergy * 0.05);
+    const nodeOffset = spanRadius * 0.68;
+    const nodeRadius = spanRadius * (0.24 + gyro.pulseEnergy * 0.04);
+    const nodeCount = 3;
 
     ctx.save();
     ctx.rotate(gyro.nodePhase);
 
-    // Connecting amber resin bridge between the two nodes
-    const bridgeGrad = ctx.createLinearGradient(-nodeOffset, 0, nodeOffset, 0);
-    bridgeGrad.addColorStop(0, "rgba(251, 191, 36, 0.85)");
-    bridgeGrad.addColorStop(0.5, "rgba(254, 243, 199, 0.95)");
-    bridgeGrad.addColorStop(1, "rgba(251, 191, 36, 0.85)");
-    ctx.strokeStyle = bridgeGrad;
-    ctx.lineWidth = 5 + gyro.pulseEnergy * 3;
+    // Node connection indicators (triangular resin filaments between all 3 nodes)
+    const connColor =
+      gameState.platform.stability >= 70
+        ? "rgba(52, 211, 153, 0.75)"
+        : gameState.platform.stability >= 45
+          ? "rgba(251, 191, 36, 0.85)"
+          : "rgba(248, 113, 113, 0.85)";
+
+    ctx.strokeStyle = connColor;
+    ctx.lineWidth = 3.5 + gyro.pulseEnergy * 2.5;
     ctx.beginPath();
-    ctx.moveTo(-nodeOffset, 0);
-    ctx.lineTo(nodeOffset, 0);
+    for (let i = 0; i < nodeCount; i++) {
+      const a = (i * Math.PI * 2) / nodeCount;
+      const nx = Math.cos(a) * nodeOffset;
+      const ny = Math.sin(a) * nodeOffset;
+      if (i === 0) ctx.moveTo(nx, ny);
+      else ctx.lineTo(nx, ny);
+    }
+    ctx.closePath();
     ctx.stroke();
 
-    // Draw Node A (left) and Node B (right)
-    for (const dir of [-1, 1]) {
-      const nx = dir * nodeOffset;
+    // Draw 3 amber resin nodes spaced 120° apart
+    for (let i = 0; i < nodeCount; i++) {
+      const a = (i * Math.PI * 2) / nodeCount;
+      const nx = Math.cos(a) * nodeOffset;
+      const ny = Math.sin(a) * nodeOffset;
+
+      // Spoke connection to center
+      ctx.strokeStyle = "rgba(254, 243, 199, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(nx, ny);
+      ctx.stroke();
+
       const nodeGrad = ctx.createRadialGradient(
         nx - nodeRadius * 0.25,
-        -nodeRadius * 0.25,
+        ny - nodeRadius * 0.25,
         2,
         nx,
-        0,
+        ny,
         nodeRadius
       );
       nodeGrad.addColorStop(0, "#fef3c7");
@@ -635,17 +656,22 @@
 
       ctx.fillStyle = nodeGrad;
       ctx.beginPath();
-      ctx.arc(nx, 0, nodeRadius, 0, Math.PI * 2);
+      ctx.arc(nx, ny, nodeRadius, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.strokeStyle = "rgba(254, 243, 199, 0.75)";
       ctx.lineWidth = 1.8;
       ctx.stroke();
 
-      // Tilting platform attached to each amber resin node (with per-node angle offset)
-      const angleOffset = dir * 0.08 * Math.sin(gameState.time * 0.6);
-      const isObstructed = dir === -1 ? gameState.platform.obstructedLeft > 0 : gameState.platform.obstructedRight > 0;
-      drawNodePlatform(nx, nodeRadius, gameState.platform, angleOffset, isObstructed);
+      // Tilting platform attached to each node
+      const angleOffset = (i - 1) * 0.06 * Math.sin(gameState.time * 0.6);
+      const isObstructed =
+        (i === 0 && gameState.platform.obstructedRight > 0) ||
+        (i === 1 && gameState.platform.obstructedLeft > 0);
+      ctx.save();
+      ctx.translate(nx, ny);
+      drawNodePlatform(0, nodeRadius, gameState.platform, angleOffset, isObstructed);
+      ctx.restore();
     }
 
     ctx.restore();
@@ -835,8 +861,12 @@
       if (!Number.isFinite(plat.angularVelocity)) plat.angularVelocity = 0;
       if (!Number.isFinite(plat.tiltAngle)) plat.tiltAngle = 0;
 
-      const balanceError = Math.min(1, Math.abs(plat.tiltAngle) / 0.65);
-      plat.stability = Math.max(0, Math.min(100, Math.round((1 - balanceError) * 100)));
+      // Combined stability calculation across all 3 nodes
+      const baseError = Math.min(1, Math.abs(plat.tiltAngle) / 0.65);
+      const obstructionPenalty =
+        (plat.obstructedLeft > 0 ? 0.12 : 0) + (plat.obstructedRight > 0 ? 0.12 : 0);
+      const combinedError = Math.min(1, baseError + obstructionPenalty);
+      plat.stability = Math.max(0, Math.min(100, Math.round((1 - combinedError) * 100)));
 
       // Stabilization challenge progress & accurate stabilization reward
       if (plat.stability >= 90) {
