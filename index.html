@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Amber Gyroscope</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Title & Start Screen Overlay -->
+    <div id="title-overlay" class="overlay active">
+      <div class="title-card">
+        <div class="emblem-badge">PHASE I &bull; CAVERN AWAKENING</div>
+        <h1 class="game-title">AMBER GYROSCOPE</h1>
+        <p class="game-subtitle">
+          Stabilize the ancient resonant core deep within the fossilized amber caverns.
+        </p>
+        <button id="start-btn" class="btn-primary" type="button">
+          START GAME
+        </button>
+        <div class="controls-hint">
+          <span><kbd>A</kbd> / <kbd>D</kbd> or <kbd>&larr;</kbd> / <kbd>&rarr;</kbd> Rotate</span>
+          <span><kbd>W</kbd> / <kbd>S</kbd> or <kbd>&uarr;</kbd> / <kbd>&darr;</kbd> Tilt</span>
+          <span><kbd>Space</kbd> Pulse Core</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Player Control Interface (HUD) -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-top">
+        <div class="hud-panel">
+          <span class="hud-label">CORE RPM</span>
+          <span id="rpm-value" class="hud-value">120</span>
+        </div>
+        <div class="hud-panel">
+          <span class="hud-label">RESONANCE</span>
+          <div class="meter-bar">
+            <div id="resonance-fill" class="meter-fill" style="width: 78%"></div>
+          </div>
+        </div>
+        <div class="hud-panel">
+          <span class="hud-label">GIMBAL TILT</span>
+          <span id="tilt-value" class="hud-value">0&deg;</span>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="control-pad" aria-label="Player Controls">
+          <button id="btn-left" class="ctrl-btn" type="button" title="Rotate Left (A / Left Arrow)">&larr;</button>
+          <div class="ctrl-vertical">
+            <button id="btn-up" class="ctrl-btn" type="button" title="Tilt Up (W / Up Arrow)">&uarr;</button>
+            <button id="btn-down" class="ctrl-btn" type="button" title="Tilt Down (S / Down Arrow)">&darr;</button>
+          </div>
+          <button id="btn-right" class="ctrl-btn" type="button" title="Rotate Right (D / Right Arrow)">&rarr;</button>
+        </div>
+
+        <button id="btn-pulse" class="ctrl-btn pulse-btn" type="button" title="Pulse Core (Space)">
+          PULSE CORE
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
