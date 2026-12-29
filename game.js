@@ -28,6 +28,7 @@
   const btnUp = document.getElementById("btn-up");
   const btnDown = document.getElementById("btn-down");
   const btnPulse = document.getElementById("btn-pulse");
+  const btnRecovery = document.getElementById("btn-recovery");
 
   let width = 0;
   let height = 0;
@@ -65,6 +66,7 @@
       lastJoltDir: 1,
       obstructedLeft: 0,
       obstructedRight: 0,
+      recoveryCooldown: 0,
     },
     gravity: {
       directionIndex: 0, // 0: DOWN, 1: LEFT, 2: UP, 3: RIGHT (90° CW steps)
@@ -297,8 +299,24 @@
   bindHoldButton(btnUp, "up");
   bindHoldButton(btnDown, "down");
 
-  btnPulse.addEventListener("click", () => {
-    if (gameState.started) triggerPulse();
+  function triggerEmergencyRecovery() {
+    if (!gameState.started || gameState.levelComplete) return;
+    const plat = gameState.platform;
+    if (plat.recoveryCooldown > 0) return;
+    plat.tiltAngle = 0;
+    plat.angularVelocity = 0;
+    plat.obstructedLeft = 0;
+    plat.obstructedRight = 0;
+    plat.recoveryCooldown = 10;
+    gameState.gyroscope.pulseEnergy = 1;
+  }
+
+  btnRecovery.addEventListener("click", triggerEmergencyRecovery);
+
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "KeyR" && gameState.started) {
+      triggerEmergencyRecovery();
+    }
   });
 
   // Drawing: Fossilized Amber Cavern Background
@@ -887,12 +905,16 @@
       plat.joltFlash *= 0.9;
       plat.shakeOffset *= -0.78;
 
-      // Smoothly animate gravity transition (always 90° CW)
+      // Smoothly animate gravity transition (faster in Level 4+)
       const grav = gameState.gravity;
       let angleDiff = grav.angle - grav.visualAngle;
       if (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-      grav.visualAngle = (grav.visualAngle + angleDiff * 0.14 + Math.PI * 2) % (Math.PI * 2);
+      const interpSpeed = gameState.level >= 4 ? 0.28 : 0.14;
+      grav.visualAngle = (grav.visualAngle + angleDiff * interpSpeed + Math.PI * 2) % (Math.PI * 2);
       grav.transitionFlash *= 0.9;
+
+      // Decay emergency recovery cooldown
+      plat.recoveryCooldown = Math.max(0, plat.recoveryCooldown - dt);
 
       // Gravity vector: DOWN=(0,1), LEFT=(-1,0), UP=(0,-1), RIGHT=(1,0)
       const gx = -Math.sin(grav.visualAngle);
@@ -977,7 +999,8 @@
       haz.hitFlash *= 0.88;
       haz.spawnTimer -= dt;
       if (haz.spawnTimer <= 0) {
-        haz.spawnTimer = (gameState.level >= 3 ? 1.5 : 2.3) + Math.random() * 1.4;
+        haz.spawnTimer =
+          (gameState.level >= 4 ? 0.95 : gameState.level >= 3 ? 1.5 : 2.3) + Math.random() * 1.1;
         // Alternate between predictable lane sweep and randomized lane
         const usePattern = Math.random() < 0.55;
         const laneIndex = usePattern
@@ -1084,6 +1107,10 @@
       gravityValueEl.textContent = g.labels[g.directionIndex];
       nextShiftValueEl.textContent = `${g.labels[nextIndex]} in ${remaining}`;
       timerValueEl.textContent = gameState.level >= 3 ? `${Math.ceil(gameState.levelTimer)}s` : "--";
+      btnRecovery.textContent =
+        plat.recoveryCooldown > 0
+          ? `RECOVERY (${Math.ceil(plat.recoveryCooldown)}s)`
+          : "RECOVERY (READY)";
     }
   }
 
