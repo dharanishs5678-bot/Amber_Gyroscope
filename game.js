@@ -60,6 +60,8 @@
     gravity: {
       directionIndex: 0, // 0: DOWN, 1: LEFT, 2: UP, 3: RIGHT (90° CW steps)
       angle: 0,
+      visualAngle: 0,
+      transitionFlash: 0,
       actionCount: 0,
       shiftEvery: 5,
       labels: ["DOWN ↓", "LEFT ←", "UP ↑", "RIGHT →"],
@@ -143,6 +145,7 @@
       g.actionCount = 0; // Reset action counter after each shift
       g.directionIndex = (g.directionIndex + 1) % 4;
       g.angle = g.directionIndex * (Math.PI / 2);
+      g.transitionFlash = 1;
       // Small torque impulse on gravity shift
       gameState.platform.angularVelocity += 0.018;
     }
@@ -410,8 +413,8 @@
     // Fixed reference degree ticks around the outer perimeter
     drawReferenceDial(baseRadius * 1.12);
 
-    // Gravity direction indicator arrow
-    drawGravityIndicator(baseRadius * 1.24, gameState.gravity.angle);
+    // Gravity direction indicator arrow & transition shockwave
+    drawGravityIndicator(baseRadius * 1.24, gameState.gravity.visualAngle, gameState.gravity.transitionFlash);
 
     // 1. Outer Gimbal Ring (with position indicator)
     drawGimbalRing(
@@ -445,8 +448,15 @@
     ctx.restore();
   }
 
-  function drawGravityIndicator(radius, angle) {
+  function drawGravityIndicator(radius, angle, transitionFlash) {
     ctx.save();
+    if (transitionFlash > 0.02) {
+      ctx.strokeStyle = `rgba(251, 191, 36, ${transitionFlash * 0.55})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + (1 - transitionFlash) * 28, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     // 0 rad = DOWN (Math.PI / 2 in canvas coords)
     ctx.rotate(angle + Math.PI / 2);
     ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
@@ -482,8 +492,15 @@
     ctx.restore();
   }
 
-  function drawGravityIndicator(radius, angle) {
+  function drawGravityIndicator(radius, angle, transitionFlash) {
     ctx.save();
+    if (transitionFlash > 0.02) {
+      ctx.strokeStyle = `rgba(251, 191, 36, ${transitionFlash * 0.55})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + (1 - transitionFlash) * 28, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     // 0 rad = DOWN (Math.PI / 2 in canvas coords)
     ctx.rotate(angle + Math.PI / 2);
     ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
@@ -544,8 +561,15 @@
     ctx.restore();
   }
 
-  function drawGravityIndicator(radius, angle) {
+  function drawGravityIndicator(radius, angle, transitionFlash) {
     ctx.save();
+    if (transitionFlash > 0.02) {
+      ctx.strokeStyle = `rgba(251, 191, 36, ${transitionFlash * 0.55})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + (1 - transitionFlash) * 28, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     // 0 rad = DOWN (Math.PI / 2 in canvas coords)
     ctx.rotate(angle + Math.PI / 2);
     ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
@@ -609,8 +633,15 @@
     ctx.restore();
   }
 
-  function drawGravityIndicator(radius, angle) {
+  function drawGravityIndicator(radius, angle, transitionFlash) {
     ctx.save();
+    if (transitionFlash > 0.02) {
+      ctx.strokeStyle = `rgba(251, 191, 36, ${transitionFlash * 0.55})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + (1 - transitionFlash) * 28, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     // 0 rad = DOWN (Math.PI / 2 in canvas coords)
     ctx.rotate(angle + Math.PI / 2);
     ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
@@ -662,8 +693,15 @@
     ctx.restore();
   }
 
-  function drawGravityIndicator(radius, angle) {
+  function drawGravityIndicator(radius, angle, transitionFlash) {
     ctx.save();
+    if (transitionFlash > 0.02) {
+      ctx.strokeStyle = `rgba(251, 191, 36, ${transitionFlash * 0.55})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + (1 - transitionFlash) * 28, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     // 0 rad = DOWN (Math.PI / 2 in canvas coords)
     ctx.rotate(angle + Math.PI / 2);
     ctx.fillStyle = "rgba(251, 191, 36, 0.85)";
@@ -730,18 +768,29 @@
       }
       plat.joltFlash *= 0.9;
 
-      // Gravity vector: DOWN=(0,1), LEFT=(-1,0), UP=(0,-1), RIGHT=(1,0)
+      // Smoothly animate gravity transition (always 90° CW)
       const grav = gameState.gravity;
-      const gx = -Math.sin(grav.angle);
-      const gy = Math.cos(grav.angle);
+      let angleDiff = grav.angle - grav.visualAngle;
+      if (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+      grav.visualAngle = (grav.visualAngle + angleDiff * 0.14 + Math.PI * 2) % (Math.PI * 2);
+      grav.transitionFlash *= 0.9;
+
+      // Gravity vector: DOWN=(0,1), LEFT=(-1,0), UP=(0,-1), RIGHT=(1,0)
+      const gx = -Math.sin(grav.visualAngle);
+      const gy = Math.cos(grav.visualAngle);
 
       // Player ring counter-torque & gimbal tilt adapt to gravity direction
       const counterTorque = (-gyro.outerVelocity * 0.35 - gyro.tiltY * 0.012) * (gy >= 0 ? 1 : -1);
-      const gravityPull = gx * 0.008;
+      const gravityPull = gx * (gameState.level === 1 ? 0.008 : 0.012);
       const restoringForce = -plat.tiltAngle * (0.045 + Math.abs(gy) * 0.01);
+
       plat.angularVelocity += restoringForce + counterTorque + gravityPull;
-      plat.angularVelocity *= 0.94;
+      plat.angularVelocity = Math.max(-0.12, Math.min(0.12, plat.angularVelocity * 0.94));
       plat.tiltAngle = Math.max(-0.75, Math.min(0.75, plat.tiltAngle + plat.angularVelocity));
+
+      // Guard against NaN/Infinity physics errors
+      if (!Number.isFinite(plat.angularVelocity)) plat.angularVelocity = 0;
+      if (!Number.isFinite(plat.tiltAngle)) plat.tiltAngle = 0;
 
       const balanceError = Math.min(1, Math.abs(plat.tiltAngle) / 0.65);
       plat.stability = Math.max(0, Math.min(100, Math.round((1 - balanceError) * 100)));
