@@ -16,6 +16,7 @@
   const levelProgressFillEl = document.getElementById("level-progress-fill");
   const levelProgressValueEl = document.getElementById("level-progress-value");
   const gravityValueEl = document.getElementById("gravity-value");
+  const nextShiftValueEl = document.getElementById("next-shift-value");
   const levelCompleteOverlay = document.getElementById("level-complete-overlay");
   const nextLevelBtn = document.getElementById("next-level-btn");
 
@@ -138,7 +139,8 @@
     if (!gameState.started || gameState.levelComplete) return;
     const g = gameState.gravity;
     g.actionCount += 1;
-    if (g.actionCount % g.shiftEvery === 0) {
+    if (g.actionCount >= g.shiftEvery) {
+      g.actionCount = 0; // Reset action counter after each shift
       g.directionIndex = (g.directionIndex + 1) % 4;
       g.angle = g.directionIndex * (Math.PI / 2);
       // Small torque impulse on gravity shift
@@ -248,6 +250,9 @@
   function bindHoldButton(btn, keyName) {
     const start = (e) => {
       e.preventDefault();
+      if (!gameState.keys[keyName]) {
+        registerPlayerAction();
+      }
       gameState.keys[keyName] = true;
       btn.classList.add("pressed");
     };
@@ -777,8 +782,10 @@
       levelProgressValueEl.textContent = `${pct}%`;
 
       const g = gameState.gravity;
-      const step = g.actionCount % g.shiftEvery;
-      gravityValueEl.textContent = `${g.labels[g.directionIndex]} (${step}/${g.shiftEvery})`;
+      const nextIndex = (g.directionIndex + 1) % 4;
+      const remaining = g.shiftEvery - g.actionCount;
+      gravityValueEl.textContent = g.labels[g.directionIndex];
+      nextShiftValueEl.textContent = `${g.labels[nextIndex]} in ${remaining}`;
     }
   }
 
