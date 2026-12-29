@@ -18,6 +18,8 @@
   const gravityValueEl = document.getElementById("gravity-value");
   const nextShiftValueEl = document.getElementById("next-shift-value");
   const levelCompleteOverlay = document.getElementById("level-complete-overlay");
+  const levelCompleteTitleEl = document.getElementById("level-complete-title");
+  const levelCompleteSubtitleEl = document.getElementById("level-complete-subtitle");
   const nextLevelBtn = document.getElementById("next-level-btn");
 
   const btnLeft = document.getElementById("btn-left");
@@ -63,6 +65,7 @@
       visualAngle: 0,
       transitionFlash: 0,
       actionCount: 0,
+      shiftsCompleted: 0,
       shiftEvery: 5,
       labels: ["DOWN ↓", "LEFT ←", "UP ↑", "RIGHT →"],
     },
@@ -126,13 +129,14 @@
     triggerPulse();
   });
 
-  // Unlock Level 2
+  // Unlock Next Level (Level 2 or Level 3)
   nextLevelBtn.addEventListener("click", () => {
-    gameState.level = 2;
+    gameState.level += 1;
     gameState.levelComplete = false;
     gameState.levelProgress = 0;
+    gameState.gravity.shiftsCompleted = 0;
     gameState.platform.joltTimer = 2.0;
-    levelLabelEl.textContent = "LEVEL 2 PROGRESS";
+    levelLabelEl.textContent = `LEVEL ${gameState.level} PROGRESS`;
     levelCompleteOverlay.classList.remove("active");
     triggerPulse();
   });
@@ -145,6 +149,7 @@
       g.actionCount = 0; // Reset action counter after each shift
       g.directionIndex = (g.directionIndex + 1) % 4;
       g.angle = g.directionIndex * (Math.PI / 2);
+      g.shiftsCompleted += 1;
       g.transitionFlash = 1;
       // Small torque impulse on gravity shift
       gameState.platform.angularVelocity += 0.018;
@@ -807,8 +812,20 @@
         gameState.levelProgress = Math.max(0, gameState.levelProgress - dt * 8);
       }
 
-      if (gameState.levelProgress >= 100 && gameState.level === 1) {
+      const level1Done = gameState.level === 1 && gameState.levelProgress >= 100;
+      const level2Done =
+        gameState.level === 2 &&
+        gameState.levelProgress >= 100 &&
+        gameState.gravity.shiftsCompleted >= 1;
+
+      if (level1Done || level2Done) {
         gameState.levelComplete = true;
+        levelCompleteTitleEl.textContent = `LEVEL ${gameState.level} COMPLETE`;
+        levelCompleteSubtitleEl.textContent =
+          gameState.level === 1
+            ? "Both amber resin platforms stabilized! Harmonic resonance locked."
+            : "Gravity-shifted stabilization mastered! Cavern core unlocked.";
+        nextLevelBtn.textContent = `UNLOCK LEVEL ${gameState.level + 1}`;
         levelCompleteOverlay.classList.add("active");
       }
     }
