@@ -23,6 +23,11 @@
   const levelCompleteTitleEl = document.getElementById("level-complete-title");
   const levelCompleteSubtitleEl = document.getElementById("level-complete-subtitle");
   const nextLevelBtn = document.getElementById("next-level-btn");
+  const victoryOverlay = document.getElementById("victory-overlay");
+  const victorySummaryEl = document.getElementById("victory-summary");
+  const levelBreakdownEl = document.getElementById("level-breakdown");
+  const replayBtn = document.getElementById("replay-btn");
+  const levelSelBtns = document.querySelectorAll(".level-sel-btn");
 
   const btnLeft = document.getElementById("btn-left");
   const btnRight = document.getElementById("btn-right");
@@ -41,6 +46,9 @@
     levelComplete: false,
     levelProgress: 0,
     levelTimer: 45,
+    totalScore: 0,
+    totalTime: 0,
+    levelStats: [],
     time: 0,
     resonance: 78,
     gyroscope: {
@@ -149,9 +157,55 @@
     triggerPulse();
   });
 
-  // Unlock Next Level (Level 2, 3, or 4)
+  // Lightweight Web Audio API sound effects
+  let audioCtx = null;
+  function playTone(freq, duration = 0.12, type = "sine", gainVal = 0.06) {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch (_) {
+      // Ignore audio errors if blocked by browser autoplay policy
+    }
+  }
+
+  function startLevel(lvl) {
+    gameState.level = lvl;
+    gameState.levelComplete = false;
+    gameState.levelProgress = 0;
+    gameState.levelTimer = 45;
+    gameState.gravity.shiftsCompleted = 0;
+    gameState.hazards.avoidedCount = 0;
+    gameState.platform.joltTimer = 2.0;
+    levelLabelEl.textContent = `LEVEL ${lvl} PROGRESS`;
+    levelCompleteOverlay.classList.remove("active");
+    victoryOverlay.classList.remove("active");
+    triggerPulse();
+  }
+
+  replayBtn.addEventListener("click", () => {
+    gameState.totalScore = 0;
+    gameState.totalTime = 0;
+    gameState.levelStats = [];
+    startLevel(1);
+  });
+
+  levelSelBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const lvl = Number(btn.getAttribute("data-level")) || 1;
+      startLevel(lvl);
+    });
+  });
   nextLevelBtn.addEventListener("click", () => {
-    gameState.level += 1;
+    gameState.level = gameState.level >= 5 ? 1 : gameState.level + 1;
     gameState.levelComplete = false;
     gameState.levelProgress = 0;
     gameState.levelTimer = 45;
@@ -183,6 +237,7 @@
     gameState.resonance = Math.min(100, gameState.resonance + 8);
     gameState.platform.angularVelocity *= 0.45;
     gameState.platform.tiltAngle *= 0.72;
+    playTone(392, 0.14, "sine", 0.05);
     registerPlayerAction();
   }
 
@@ -1032,32 +1087,57 @@
         gameState.levelTimer > 0;
       const allNodesStable = plat.nodeStabilities.every((s) => s >= 70);
       const level4Done =
-        gameState.level >= 4 &&
+        gameState.level === 4 &&
         gameState.levelProgress >= 100 &&
         gameState.levelTimer > 0 &&
         allNodesStable;
+      const routesClear = plat.obstructedLeft <= 0 && plat.obstructedRight <= 0;
+      const level5Done =
+        gameState.level >= 5 &&
+        gameState.levelProgress >= 100 &&
+        gameState.levelTimer > 0 &&
+        allNodesStable &&
+        routesClear;
 
-      if (level1Done || level2Done || level3Done || level4Done) {
+      if (level1Done || level2Done || level3Done || level4Done || level5Done) {
         gameState.levelComplete = true;
-        // Level completion animation: celebratory core pulse & shockwave
         gyro.pulseEnergy = 1.6;
         grav.transitionFlash = 1;
-        levelCompleteTitleEl.textContent = `LEVEL ${gameState.level} COMPLETE`;
-        if (gameState.level === 1) {
-          levelCompleteSubtitleEl.textContent =
-            "Both amber resin platforms stabilized! Harmonic resonance locked.";
-        } else if (gameState.level === 2) {
-          levelCompleteSubtitleEl.textContent =
-            "Gravity-shifted stabilization mastered! Cavern core unlocked.";
-        } else if (gameState.level === 3) {
-          const rank = gameState.resonance >= 85 ? "S" : gameState.resonance >= 65 ? "A" : "B";
-          levelCompleteSubtitleEl.textContent = `All 3 platforms stabilized! Rank ${rank} | Time Left: ${Math.ceil(gameState.levelTimer)}s | Hazards Avoided: ${gameState.hazards.avoidedCount}`;
+        playTone(523.25, 0.25, "triangle", 0.08);
+
+        const rank = gameState.resonance >= 85 ? "S" : gameState.resonance >= 65 ? "A" : "B";
+        const levelScore = Math.round(gameState.resonance * 10 + gameState.hazards.avoidedCount * 50);
+        gameState.totalScore += levelScore;
+        gameState.levelStats.push({
+          level: gameState.level,
+          rank,
+          score: levelScore,
+          avoided: gameState.hazards.avoidedCount,
+        });
+
+        if (gameState.level >= 5) {
+          victorySummaryEl.textContent = `Total Score: ${gameState.totalScore} | Total Time: ${Math.round(gameState.totalTime)}s`;
+          levelBreakdownEl.innerHTML = gameState.levelStats
+            .map(
+              (st) =>
+                `<div>Level ${st.level}: Rank <strong>${st.rank}</strong> &bull; Score ${st.score} &bull; Avoided ${st.avoided}</div>`
+            )
+            .join("");
+          victoryOverlay.classList.add("active");
         } else {
-          const rank = gameState.resonance >= 85 ? "S" : gameState.resonance >= 65 ? "A" : "B";
-          levelCompleteSubtitleEl.textContent = `4-Node Network Synchronized! Rank ${rank} | Time Left: ${Math.ceil(gameState.levelTimer)}s | Hazards Avoided: ${gameState.hazards.avoidedCount}`;
+          levelCompleteTitleEl.textContent = `LEVEL ${gameState.level} COMPLETE`;
+          if (gameState.level === 1) {
+            levelCompleteSubtitleEl.textContent =
+              "Both amber resin platforms stabilized! Harmonic resonance locked.";
+          } else if (gameState.level === 2) {
+            levelCompleteSubtitleEl.textContent =
+              "Gravity-shifted stabilization mastered! Cavern core unlocked.";
+          } else {
+            levelCompleteSubtitleEl.textContent = `Rank ${rank} | Score: ${levelScore} | Hazards Avoided: ${gameState.hazards.avoidedCount}`;
+          }
+          nextLevelBtn.textContent = `UNLOCK LEVEL ${gameState.level + 1}`;
+          levelCompleteOverlay.classList.add("active");
         }
-        nextLevelBtn.textContent = `UNLOCK LEVEL ${gameState.level + 1}`;
-        levelCompleteOverlay.classList.add("active");
       }
 
       // Resin hazard spawning, falling animation & collision detection
@@ -1105,6 +1185,7 @@
           plat.angularVelocity += (hitLeft ? -1 : 1) * 0.045;
           gameState.resonance = Math.max(0, gameState.resonance - 10);
           haz.hitFlash = 1;
+          playTone(130, 0.18, "sawtooth", 0.06);
 
           // Spawn collision splash particles
           for (let s = 0; s < 8; s++) {
