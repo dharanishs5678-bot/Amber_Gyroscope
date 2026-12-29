@@ -8,6 +8,7 @@
 
   const rpmValueEl = document.getElementById("rpm-value");
   const resonanceFillEl = document.getElementById("resonance-fill");
+  const rotationFeedbackEl = document.getElementById("rotation-feedback");
   const tiltValueEl = document.getElementById("tilt-value");
 
   const btnLeft = document.getElementById("btn-left");
@@ -41,6 +42,13 @@
       right: false,
       up: false,
       down: false,
+      innerCCW: false,
+      innerCW: false,
+    },
+    mouse: {
+      dragging: false,
+      targetRing: "outer", // "outer" | "inner"
+      lastAngle: 0,
     },
   };
 
@@ -100,6 +108,8 @@
     if (e.code === "ArrowRight" || e.code === "KeyD") gameState.keys.right = true;
     if (e.code === "ArrowUp" || e.code === "KeyW") gameState.keys.up = true;
     if (e.code === "ArrowDown" || e.code === "KeyS") gameState.keys.down = true;
+    if (e.code === "KeyQ") gameState.keys.innerCCW = true;
+    if (e.code === "KeyE") gameState.keys.innerCW = true;
     if (e.code === "Space" && gameState.started) {
       e.preventDefault();
       triggerPulse();
@@ -111,7 +121,58 @@
     if (e.code === "ArrowRight" || e.code === "KeyD") gameState.keys.right = false;
     if (e.code === "ArrowUp" || e.code === "KeyW") gameState.keys.up = false;
     if (e.code === "ArrowDown" || e.code === "KeyS") gameState.keys.down = false;
+    if (e.code === "KeyQ") gameState.keys.innerCCW = false;
+    if (e.code === "KeyE") gameState.keys.innerCW = false;
   });
+
+  // Mouse Interaction: Drag to rotate nearest gimbal ring, Wheel to nudge
+  function getPointerAngle(clientX, clientY) {
+    return Math.atan2(clientY - height * 0.5, clientX - width * 0.5);
+  }
+
+  canvas.addEventListener("mousedown", (e) => {
+    if (!gameState.started) return;
+    const dx = e.clientX - width * 0.5;
+    const dy = e.clientY - height * 0.5;
+    const dist = Math.hypot(dx, dy);
+    const baseRadius = Math.min(width, height) * 0.26;
+
+    gameState.mouse.dragging = true;
+    gameState.mouse.targetRing = dist < baseRadius * 0.82 ? "inner" : "outer";
+    gameState.mouse.lastAngle = getPointerAngle(e.clientX, e.clientY);
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!gameState.mouse.dragging || !gameState.started) return;
+    const currentAngle = getPointerAngle(e.clientX, e.clientY);
+    let delta = currentAngle - gameState.mouse.lastAngle;
+    if (delta > Math.PI) delta -= Math.PI * 2;
+    if (delta < -Math.PI) delta += Math.PI * 2;
+
+    if (gameState.mouse.targetRing === "outer") {
+      gameState.gyroscope.outerAngle += delta;
+      gameState.gyroscope.outerVelocity = delta * 0.6;
+    } else {
+      gameState.gyroscope.innerAngle += delta;
+      gameState.gyroscope.innerVelocity = delta * 0.6;
+    }
+    gameState.mouse.lastAngle = currentAngle;
+  });
+
+  window.addEventListener("mouseup", () => {
+    gameState.mouse.dragging = false;
+  });
+
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      if (!gameState.started) return;
+      e.preventDefault();
+      const step = e.deltaY > 0 ? 0.012 : -0.012;
+      gameState.gyroscope.outerVelocity += step;
+    },
+    { passive: false }
+  );
 
   // On-screen Button Controls
   function bindHoldButton(btn, keyName) {
@@ -431,21 +492,27 @@
 
     // Player controls affect gyroscope spin & tilt
     if (gameState.started) {
-      if (gameState.keys.left) gyro.outerVelocity -= 0.0014;
-      if (gameState.keys.right) gyro.outerVelocity += 0.0014;
+      if (gameState.keys.left) gyro.outerVelocity -= 0.0016;
+      if (gameState.keys.right) gyro.outerVelocity += 0.0016;
+      if (gameState.keys.innerCCW) gyro.innerVelocity -= 0.002;
+      if (gameState.keys.innerCW) gyro.innerVelocity += 0.002;
       if (gameState.keys.up) gyro.tiltY = Math.max(-1.1, gyro.tiltY - 0.03);
       if (gameState.keys.down) gyro.tiltY = Math.min(1.1, gyro.tiltY + 0.03);
     }
 
-    // Clamp & damp outer velocity; inner ring counter-rotates proportionally
+    // Clamp & damp velocities
     gyro.outerVelocity = Math.max(-0.08, Math.min(0.08, gyro.outerVelocity));
-    if (!gameState.keys.left && !gameState.keys.right) {
+    gyro.innerVelocity = Math.max(-0.1, Math.min(0.1, gyro.innerVelocity));
+
+    if (!gameState.keys.left && !gameState.keys.right && !gameState.mouse.dragging) {
       gyro.outerVelocity *= 0.992;
-      if (Math.abs(gyro.outerVelocity) < 0.012) {
-        gyro.outerVelocity += (0.012 - gyro.outerVelocity) * 0.02;
+      if (Math.abs(gyro.outerVelocity) < 0.008) {
+        gyro.outerVelocity += (0.008 - gyro.outerVelocity) * 0.02;
       }
     }
-    gyro.innerVelocity = -gyro.outerVelocity * 1.55;
+    if (!gameState.keys.innerCCW && !gameState.keys.innerCW && !gameState.mouse.dragging) {
+      gyro.innerVelocity *= 0.99;
+    }
 
     gyro.tiltX = Math.sin(gameState.time * 0.7) * 0.45;
     gyro.outerAngle = (gyro.outerAngle + gyro.outerVelocity) % (Math.PI * 2);
@@ -460,12 +527,18 @@
     // Decay pulse energy
     gyro.pulseEnergy *= 0.92;
 
-    // Update HUD values
+    // Update HUD values & rotation feedback
     if (gameState.started) {
       const rpm = Math.round(Math.abs(gyro.outerVelocity) * 6000);
       rpmValueEl.textContent = rpm;
       resonanceFillEl.style.width = `${Math.round(gameState.resonance)}%`;
       tiltValueEl.innerHTML = `${Math.round((gyro.tiltY * 180) / Math.PI)}&deg;`;
+
+      const outerDir =
+        Math.abs(gyro.outerVelocity) < 0.002 ? "IDLE" : gyro.outerVelocity > 0 ? "CW ↻" : "CCW ↺";
+      const innerDir =
+        Math.abs(gyro.innerVelocity) < 0.002 ? "IDLE" : gyro.innerVelocity > 0 ? "CW ↻" : "CCW ↺";
+      rotationFeedbackEl.textContent = `OUT ${outerDir} | IN ${innerDir}`;
     }
   }
 

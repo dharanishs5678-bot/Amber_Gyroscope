@@ -197,6 +197,11 @@ kbd {
   color: var(--amber-bright);
 }
 
+.feedback-badge {
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+}
+
 .meter-bar {
   width: 110px;
   height: 8px;

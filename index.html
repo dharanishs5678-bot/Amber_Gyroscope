@@ -22,8 +22,10 @@
           START GAME
         </button>
         <div class="controls-hint">
-          <span><kbd>A</kbd> / <kbd>D</kbd> or <kbd>&larr;</kbd> / <kbd>&rarr;</kbd> Rotate</span>
-          <span><kbd>W</kbd> / <kbd>S</kbd> or <kbd>&uarr;</kbd> / <kbd>&darr;</kbd> Tilt</span>
+          <span><kbd>A</kbd> / <kbd>D</kbd> or <kbd>&larr;</kbd> / <kbd>&rarr;</kbd> Outer Ring</span>
+          <span><kbd>Q</kbd> / <kbd>E</kbd> Inner Ring</span>
+          <span><kbd>W</kbd> / <kbd>S</kbd> Tilt</span>
+          <span><kbd>Drag</kbd> / <kbd>Scroll</kbd> Mouse Rotate</span>
           <span><kbd>Space</kbd> Pulse Core</span>
         </div>
       </div>
@@ -41,6 +43,10 @@
           <div class="meter-bar">
             <div id="resonance-fill" class="meter-fill" style="width: 78%"></div>
           </div>
+        </div>
+        <div class="hud-panel">
+          <span class="hud-label">RING FEEDBACK</span>
+          <span id="rotation-feedback" class="hud-value feedback-badge">IDLE</span>
         </div>
         <div class="hud-panel">
           <span class="hud-label">GIMBAL TILT</span>
